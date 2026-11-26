@@ -1,0 +1,15 @@
+[package]
+name = "chaos-logistic"
+version = "0.1.0"
+edition = "2021"
+description = "Rust simulation, animation exporter, and interactive GUI for the chaotic Logistic Map"
+license = "MIT"
+
+[features]
+default = ["gui"]
+gui = ["dep:eframe", "dep:egui"]
+
+[dependencies]
+rayon = "1.12.0"
+eframe = { version = "0.30.0", optional = true }
+egui = { version = "0.30.0", optional = true }
