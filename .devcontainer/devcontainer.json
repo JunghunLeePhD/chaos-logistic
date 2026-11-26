@@ -1,16 +1,15 @@
 {
-    "name": "C++ Chaos Lab",
+    "name": "Rust Chaos Lab",
     "build": {
         "dockerfile": "Dockerfile"
     },
     "customizations": {
         "vscode": {
             "extensions": [
-                "ms-vscode.cpptools",
-                "ms-vscode.cmake-tools"
+                "rust-lang.rust-analyzer",
+                "tamasfe.even-better-toml"
             ]
         }
     },
-    
     "remoteUser": "vscode"
 }

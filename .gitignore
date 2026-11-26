@@ -1,35 +1,14 @@
-# --- Compiled Object Files ---
-*.o
-*.obj
+# Rust build artifacts
+/target/
+**/*.rs.bk
 
-# --- Static & Dynamic Libraries ---
-*.a
-*.lib
-*.so
-*.so.*
-*.dylib
-*.dll
+# Generated simulation outputs
+output/
+*.ppm
+*.mp4
 
-# --- Executables ---
-# Common extensions
-*.exe
-*.out
-*.app
-
-# --- Build Directories ---
-# It is best practice to build into a specific folder
-build/
-bin/
-dist/
-x64/
-Debug/
-Release/
-
-# --- IDE/Editor Specific (Optional but recommended) ---
+# IDE & OS
 .vscode/
 .idea/
 *.swp
 .DS_Store
-
-output
-*.ppm
