@@ -38,7 +38,10 @@ fn main() {
         Command::Gui => {
             #[cfg(feature = "gui")]
             {
-                eprintln!("GUI will be launched here.");
+                if let Err(err) = chaos_logistic::gui::launch() {
+                    eprintln!("GUI failed to launch: {err}");
+                    process::exit(1);
+                }
             }
             #[cfg(not(feature = "gui"))]
             {

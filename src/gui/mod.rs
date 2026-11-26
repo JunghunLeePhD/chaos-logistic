@@ -1,0 +1,98 @@
+//! Interactive `eframe`/`egui` GUI for exploring and exporting Logistic Map visualizations.
+
+pub mod controls;
+pub mod state;
+pub mod viewport;
+
+use controls::show_controls;
+use eframe::egui;
+use state::AppState;
+use std::time::Instant;
+use viewport::{show_status_bar, CanvasViewport};
+
+/// Top-level `eframe::App` implementation composing [`AppState`] and [`CanvasViewport`].
+#[derive(Default)]
+pub struct ChaosApp {
+    pub state: AppState,
+    pub viewport: CanvasViewport,
+}
+
+impl ChaosApp {
+    /// Executes one UI frame against `ctx`.
+    pub fn render_ui(&mut self, ctx: &egui::Context) {
+        self.state.advance_playback(Instant::now());
+        self.viewport.ensure_updated(ctx, &mut self.state);
+
+        if self.state.playing || self.state.is_exporting() {
+            ctx.request_repaint();
+        }
+
+        egui::SidePanel::left("controls_panel")
+            .default_width(280.0)
+            .resizable(true)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    show_controls(ui, &mut self.state, self.viewport.canvas());
+                });
+            });
+
+        egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+            show_status_bar(ui, &self.state);
+        });
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            self.viewport.show_canvas(ui);
+        });
+    }
+}
+
+impl eframe::App for ChaosApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.render_ui(ctx);
+    }
+}
+
+/// Launches the native desktop GUI window.
+pub fn launch() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1200.0, 860.0])
+            .with_min_inner_size([800.0, 600.0]),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "Chaos Logistic Map",
+        options,
+        Box::new(|_cc| Ok(Box::new(ChaosApp::default()))),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::animation::Mode;
+
+    #[test]
+    fn headless_gui_renders_all_modes() {
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 120;
+        app.state.params.height = 120;
+        app.state.params.strip_height = 24;
+        app.state.params.iterations = 10;
+        app.state.params.total_frames = 5;
+
+        for mode in Mode::ALL {
+            app.state.set_mode(mode);
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                app.render_ui(ctx);
+            });
+            let canvas = app.viewport.canvas().expect("canvas should be rendered");
+            let expected_h = if mode.is_strip() { 24 } else { 120 };
+            assert_eq!(canvas.width(), 120);
+            assert_eq!(canvas.height(), expected_h);
+            assert!(!app.state.dirty);
+        }
+    }
+}
