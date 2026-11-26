@@ -1,0 +1,73 @@
+name: Bug Report
+description: Report a crash, rendering glitch, math/simulation issue, or build problem in chaos-logistic.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue in **chaos-logistic**! Please fill out the details below so we can reproduce and fix it.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of the project is affected?
+      options:
+        - Interactive GUI (eframe / egui)
+        - Headless Batch / CLI (--batch)
+        - Math / Simulation (DynamicalMap / Orbit)
+        - Rendering / PPM Export
+        - Build / DevContainer
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what went wrong.
+      placeholder: What happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the command, CLI flags, or GUI settings (`r`, `x0`, `iterations`, `skip_transient`, mode, canvas size, etc.).
+      placeholder: |
+        1. Run `cargo run --release -- ...`
+        2. Select mode `...`
+        3. Set `r = ...`, `x0 = ...`
+        4. Observe error / glitch
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Please share your OS, Rust version, build features, and display setup (if using the GUI).
+      value: |
+        - OS: (e.g. Ubuntu 24.04, macOS 15, Windows 11, DevContainer)
+        - Rust version (`rustc --version`):
+        - Features: (e.g. default `gui`, or `--no-default-features`)
+        - Display server (GUI only): (e.g. X11, Wayland, N/A)
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots, or extra context
+      description: Paste any panic backtraces, terminal output, or drag-and-drop screenshots/GIFs here.
