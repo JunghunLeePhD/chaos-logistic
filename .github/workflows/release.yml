@@ -1,0 +1,177 @@
+name: Release & Homebrew
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag name to release (defaults to ref name)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # Restrict execution to GitHub Actions (Forgejo mirror has no Actions runner)
+    if: ${{ github.server_url == 'https://github.com' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+          - target: x86_64-apple-darwin
+            os: macos-14
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          PKG_NAME="chaos-logistic-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/${PKG_NAME}"
+          cp "target/${{ matrix.target }}/release/chaos-logistic" "dist/${PKG_NAME}/"
+          cp README.md "dist/${PKG_NAME}/"
+          tar -C dist -czf "${PKG_NAME}.tar.gz" "${PKG_NAME}"
+          shasum -a 256 "${PKG_NAME}.tar.gz" > "${PKG_NAME}.tar.gz.sha256"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            chaos-logistic-*.tar.gz
+            chaos-logistic-*.tar.gz.sha256
+
+  release:
+    if: ${{ github.server_url == 'https://github.com' }}
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt and Homebrew Formula
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          REPO="${{ github.repository }}"
+
+          cd artifacts
+          cat *.sha256 > SHA256SUMS.txt
+          rm -f *.sha256
+
+          SHA_MAC_ARM=$(grep "aarch64-apple-darwin.tar.gz" SHA256SUMS.txt | awk '{print $1}')
+          SHA_MAC_X64=$(grep "x86_64-apple-darwin.tar.gz" SHA256SUMS.txt | awk '{print $1}')
+          SHA_LINUX_X64=$(grep "x86_64-unknown-linux-gnu.tar.gz" SHA256SUMS.txt | awk '{print $1}')
+
+          cat > chaos-logistic.rb <<EOF
+          class ChaosLogistic < Formula
+            desc "Rust simulation, animation exporter, and interactive GUI for the chaotic Logistic Map"
+            homepage "https://github.com/${REPO}"
+            version "${VERSION}"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+                url "https://github.com/${REPO}/releases/download/${TAG}/chaos-logistic-${TAG}-aarch64-apple-darwin.tar.gz"
+                sha256 "${SHA_MAC_ARM}"
+              end
+              on_intel do
+                url "https://github.com/${REPO}/releases/download/${TAG}/chaos-logistic-${TAG}-x86_64-apple-darwin.tar.gz"
+                sha256 "${SHA_MAC_X64}"
+              end
+            end
+
+            on_linux do
+              on_intel do
+                url "https://github.com/${REPO}/releases/download/${TAG}/chaos-logistic-${TAG}-x86_64-unknown-linux-gnu.tar.gz"
+                sha256 "${SHA_LINUX_X64}"
+              end
+            end
+
+            def install
+              bin.install "chaos-logistic"
+              doc.install "README.md"
+            end
+
+            test do
+              assert_match "chaos-logistic", shell_output("#{bin}/chaos-logistic --help")
+              system "#{bin}/chaos-logistic", "--batch", "--output", testpath/"out", "--frames", "2", "--iterations", "5"
+              assert_predicate testpath/"out/frames_cobweb/frame_0000.ppm", :exist?
+            end
+          end
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: "Release ${{ inputs.tag || github.ref_name }}"
+          generate_release_notes: true
+          files: |
+            artifacts/chaos-logistic-*.tar.gz
+            artifacts/SHA256SUMS.txt
+            artifacts/chaos-logistic.rb
+
+      - name: Update Homebrew Tap repository (optional)
+        if: ${{ vars.HOMEBREW_TAP_REPO != '' && secrets.HOMEBREW_TAP_TOKEN != '' }}
+        env:
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" tap-repo
+          mkdir -p tap-repo/Formula
+          cp artifacts/chaos-logistic.rb tap-repo/Formula/chaos-logistic.rb
+          cd tap-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/chaos-logistic.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "chaos-logistic ${TAG#v}"
+            git push origin HEAD
+          fi

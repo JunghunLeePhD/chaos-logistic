@@ -80,10 +80,28 @@ chaos-logistic/
 
 ## **🚀 Getting Started**
 
-### **Prerequisites**
+### **Homebrew (macOS & Linux)**
+Install directly from the GitHub mirror tap (or `--HEAD` from `main`):
+```bash
+brew tap JunghunLeePhD/chaos-logistic https://github.com/JunghunLeePhD/chaos-logistic
+brew install chaos-logistic
+# Or build latest main from source:
+# brew install --HEAD chaos-logistic
+```
+To update to a newer release:
+```bash
+brew update && brew upgrade chaos-logistic
+```
+
+### **Building from Source**
 - **Rust toolchain** (1.80+ with `cargo`)
 - **FFmpeg** (optional, for compiling exported `.ppm` sequences into `.mp4` videos)
 - On Linux desktop for the GUI: X11/Wayland/OpenGL development libraries (`libx11-dev`, `libxkbcommon-dev`, `libwayland-dev`, `libgl1-mesa-dev`, `libegl1-mesa-dev`), pre-installed in the DevContainer.
+
+### **Mirroring & Automated Releases (Forgejo -> GitHub)**
+1. **Disable Forgejo Actions**: In Forgejo repository **Settings -> Units**, disable **Actions** (since Forgejo has no Actions runner). All workflows in `.github/workflows/` also guard with `if: ${{ github.server_url == 'https://github.com' }}` so they never run on Forgejo.
+2. **Configure Push Mirror**: In Forgejo repository **Settings -> Mirror Settings**, add a **Push Mirror** targeting your GitHub repository (`https://github.com/<owner>/chaos-logistic.git`) with a GitHub Personal Access Token.
+3. **Trigger Release**: Push a `v*` tag (e.g., `git tag -a v1.0.4 -m "Release v1.0.4" && git push origin v1.0.4`). GitHub Actions (`.github/workflows/release.yml`) will build `aarch64-apple-darwin`, `x86_64-apple-darwin`, and `x86_64-unknown-linux-gnu` archives, publish the GitHub Release with `SHA256SUMS.txt` and `chaos-logistic.rb`, and optionally push `Formula/chaos-logistic.rb` to `vars.HOMEBREW_TAP_REPO` when `secrets.HOMEBREW_TAP_TOKEN` is set.
 
 ---
 
