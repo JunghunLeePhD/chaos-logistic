@@ -1,28 +1,55 @@
-//! Left control panel widgets for the interactive GUI.
+//! Horizontal top control panel widgets for the interactive GUI.
 
 use super::state::{AppState, FpsOption, GuiMode, PRESETS};
 use egui::{ComboBox, Slider, Ui};
 
-/// Renders the left control panel.
+/// Renders the horizontal top control panel.
 pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal(|ui| {
-        ui.heading("Logistic Chaos");
-        ui.weak(format!("v{}", crate::VERSION));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Settings").clicked() {
-                state.settings_open = !state.settings_open;
-            }
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                ui.heading("Logistic Chaos");
+                ui.weak(format!("v{}", crate::VERSION));
+                let settings_resp = icon_button(
+                    ui,
+                    egui::vec2(24.0, 24.0),
+                    "Settings",
+                    |painter, rect, color| {
+                        let center = rect.center();
+                        let outer_r = 6.5_f32;
+                        let inner_r = 2.6_f32;
+                        for i in 0..8 {
+                            let angle = (i as f32) * std::f32::consts::FRAC_PI_4;
+                            let dir = egui::vec2(angle.cos(), angle.sin());
+                            painter.line_segment(
+                                [center + dir * 4.5, center + dir * (outer_r + 1.5)],
+                                egui::Stroke::new(2.0_f32, color),
+                            );
+                        }
+                        painter.circle_stroke(center, 4.8, egui::Stroke::new(1.8_f32, color));
+                        painter.circle_filled(center, inner_r * 0.5, color);
+                    },
+                );
+                if settings_resp.clicked() {
+                    state.settings_open = !state.settings_open;
+                }
+            });
+            ui.add_space(4.0);
+            show_mode_section(ui, state);
+        });
+
+        ui.separator();
+
+        ui.vertical(|ui| {
+            show_params_and_presets_section(ui, state);
+        });
+
+        ui.separator();
+
+        ui.vertical(|ui| {
+            show_playback_section(ui, state);
         });
     });
-    ui.separator();
-
-    show_mode_section(ui, state);
-    ui.add_space(6.0);
-    show_presets_section(ui, state);
-    ui.add_space(6.0);
-    show_params_section(ui, state);
-    ui.add_space(6.0);
-    show_playback_section(ui, state);
 }
 
 fn show_mode_section(ui: &mut Ui, state: &mut AppState) {
@@ -30,7 +57,7 @@ fn show_mode_section(ui: &mut Ui, state: &mut AppState) {
     let mut selected = state.mode;
     ComboBox::from_id_salt("mode_selector")
         .selected_text(selected.label())
-        .width(240.0)
+        .width(210.0)
         .show_ui(ui, |ui| {
             for mode in GuiMode::ALL {
                 ui.selectable_value(&mut selected, mode, mode.label());
@@ -41,70 +68,54 @@ fn show_mode_section(ui: &mut Ui, state: &mut AppState) {
     }
 }
 
-fn show_presets_section(ui: &mut Ui, state: &mut AppState) {
-    ui.label("Behavior Presets");
-    let current_text = state
-        .selected_preset
-        .and_then(|i| PRESETS.get(i))
-        .map_or("Custom", |p| p.name);
-    let mut selected = state.selected_preset;
-    ComboBox::from_id_salt("preset_selector")
-        .selected_text(current_text)
-        .width(240.0)
-        .show_ui(ui, |ui| {
-            for (idx, preset) in PRESETS.iter().enumerate() {
-                ui.selectable_value(&mut selected, Some(idx), preset.name);
-            }
-        });
-    if selected != state.selected_preset {
-        if let Some(idx) = selected {
-            state.apply_preset_index(idx);
-        }
-    }
-}
-
-fn show_params_section(ui: &mut Ui, state: &mut AppState) {
-    ui.label("Simulation Parameters");
-    let mut changed = false;
-
-    match state.mode {
-        GuiMode::OrbitTrace => {
+fn show_params_and_presets_section(ui: &mut Ui, state: &mut AppState) {
+    ui.label("Presets & Simulation Parameters");
+    ui.horizontal_wrapped(|ui| {
+        for (idx, preset) in PRESETS.iter().enumerate() {
             if ui
-                .add(Slider::new(&mut state.params.r, 0.0..=4.0).text("r (growth)"))
-                .changed()
+                .selectable_label(state.selected_preset == Some(idx), preset.name)
+                .clicked()
             {
-                state.selected_preset = None;
-                changed = true;
+                state.apply_preset_index(idx);
             }
-        }
-        GuiMode::BifurcationGrowth => {
-            changed |= ui
-                .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))
-                .changed();
-            changed |= ui
-                .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
-                .changed();
-        }
-    }
-
-    ui.horizontal(|ui| {
-        ui.label(format!("x0 (initial): {:.4}", state.params.x0));
-        if state.mode == GuiMode::OrbitTrace {
-            ui.weak("(hover Cobweb)");
         }
     });
 
-    changed |= orbit_range_slider(
-        ui,
-        &mut state.params.skip_transient,
-        &mut state.params.iterations,
-    );
+    let mut changed = false;
 
-    if state.mode == GuiMode::BifurcationGrowth {
-        changed |= ui
-            .add(Slider::new(&mut state.params.total_frames, 10..=2400).text("total frames"))
-            .changed();
-    }
+    ui.horizontal(|ui| {
+        match state.mode {
+            GuiMode::OrbitTrace => {
+                if ui
+                    .add(Slider::new(&mut state.params.r, 0.0..=4.0).text("r (growth)"))
+                    .changed()
+                {
+                    state.selected_preset = None;
+                    changed = true;
+                }
+            }
+            GuiMode::BifurcationGrowth => {
+                changed |= ui
+                    .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))
+                    .changed();
+                changed |= ui
+                    .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
+                    .changed();
+                changed |= ui
+                    .add(Slider::new(&mut state.params.total_frames, 10..=2400).text("frames"))
+                    .changed();
+            }
+        }
+
+        ui.add_space(6.0);
+        ui.vertical(|ui| {
+            changed |= orbit_range_slider(
+                ui,
+                &mut state.params.skip_transient,
+                &mut state.params.iterations,
+            );
+        });
+    });
 
     if changed {
         state.clamp_frame();

@@ -25,14 +25,11 @@ impl ChaosApp {
         self.state.advance_playback(Instant::now());
         self.viewport.ensure_updated(ctx, &mut self.state);
 
-        egui::SidePanel::left("controls_panel")
-            .default_width(280.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    show_controls(ui, &mut self.state);
-                });
+        egui::TopBottomPanel::top("controls_panel").show(ctx, |ui| {
+            egui::ScrollArea::horizontal().show(ui, |ui| {
+                show_controls(ui, &mut self.state);
             });
+        });
 
         egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
             show_status_bar(ui, &self.state);
@@ -134,8 +131,8 @@ mod tests {
         };
         let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
 
-        // Central panel starts right of the ~280px side panel; Cobweb image is centered horizontally.
-        input.events = vec![egui::Event::PointerMoved(egui::pos2(500.0, 150.0))];
+        // Central panel is below the top control panel; Cobweb image is centered horizontally.
+        input.events = vec![egui::Event::PointerMoved(egui::pos2(430.0, 350.0))];
         let _ = ctx.run(input, |ctx| app.render_ui(ctx));
         assert!((app.state.params.x0 - 0.5).abs() > 0.01);
         assert!(app.state.selected_preset.is_none());
