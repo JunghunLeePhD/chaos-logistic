@@ -202,16 +202,18 @@ fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
             state.frame = 0;
             state.dirty = true;
         }
-    });
 
-    let max_f = state.max_frame();
-    if ui
-        .add(Slider::new(&mut state.frame, 0..=max_f).text("frame"))
-        .changed()
-    {
-        state.playing = false;
-        state.dirty = true;
-    }
+        let max_f = state.max_frame();
+        ui.spacing_mut().slider_width = (ui.available_width() - 52.0).max(60.0);
+        if ui
+            .add(Slider::new(&mut state.frame, 0..=max_f))
+            .on_hover_text("Frame")
+            .changed()
+        {
+            state.playing = false;
+            state.dirty = true;
+        }
+    });
 
     ui.horizontal(|ui| {
         ui.checkbox(&mut state.looping, "Loop");
