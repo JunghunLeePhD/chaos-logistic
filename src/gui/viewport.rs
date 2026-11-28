@@ -6,7 +6,6 @@ use crate::animation::{render_frame, Mode};
 use crate::math::make_logistic_map;
 use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
-use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CanvasDragMode {
@@ -20,7 +19,6 @@ struct CanvasDragState {
     was_playing: bool,
     accum_dx: f32,
     did_drag: bool,
-    pressed_at: Instant,
 }
 
 /// Returns `true` if `cursor_x` is within the grab radius of the `x0` vertical guide on `rect`.
@@ -55,17 +53,11 @@ fn handle_canvas_interaction(
             was_playing: state.playing,
             accum_dx: 0.0,
             did_drag: false,
-            pressed_at: Instant::now(),
         };
         ui.data_mut(|d| d.insert_temp(drag_id, drag_state));
 
         if mode == CanvasDragMode::Playback {
-            if state.frame >= state.max_frame() {
-                state.frame = 0;
-                state.dirty = true;
-            }
-            state.playing = true;
-            state.x0_locked = true;
+            state.playing = false;
             state.last_tick = None;
         }
     }
@@ -84,8 +76,6 @@ fn handle_canvas_interaction(
                     let dx = resp.drag_delta().x;
                     if dx.abs() > 0.0 {
                         s.did_drag = true;
-                        state.playing = false;
-                        state.last_tick = None;
                         s.accum_dx += dx;
 
                         let max_f = state.max_frame().max(1) as f32;
@@ -102,19 +92,21 @@ fn handle_canvas_interaction(
         }
     }
 
-    if resp.clicked() {
+    if resp.double_clicked() {
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
         if let Some(s) = drag_state {
-            if s.mode == CanvasDragMode::Playback {
-                let is_short_click = !s.did_drag && s.pressed_at.elapsed().as_secs_f32() < 0.25;
-                if is_short_click {
-                    state.playing = s.was_playing;
-                    state.toggle_x0_lock();
-                } else {
-                    state.playing = false;
-                    state.last_tick = None;
-                }
+            state.playing = s.was_playing;
+        }
+        state.toggle_playback();
+    } else if resp.clicked() {
+        let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
+        ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
+        if let Some(s) = drag_state {
+            if s.mode == CanvasDragMode::Playback && !s.did_drag {
+                state.playing = s.was_playing;
+                state.last_tick = None;
+                state.toggle_x0_lock();
             }
         }
     } else if resp.drag_stopped() {
@@ -122,7 +114,7 @@ fn handle_canvas_interaction(
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
         if let Some(s) = drag_state {
             if s.mode == CanvasDragMode::Playback {
-                state.playing = false;
+                state.playing = s.was_playing;
                 state.last_tick = None;
             }
         }

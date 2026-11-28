@@ -143,25 +143,16 @@ mod tests {
     }
 
     #[test]
-    fn canvas_click_locks_x0_and_hold_plays() {
+    fn canvas_double_click_toggles_playback() {
         let mut state = AppState::default();
         assert!(!state.playing);
-        assert!(!state.x0_locked);
 
-        state.set_x0_from_cursor(0.25);
-        assert!((state.params.x0 - 0.25).abs() < 1e-12);
+        state.toggle_playback();
+        assert!(state.playing);
+        assert_eq!(state.frame, 0);
 
-        // Single click toggles x0_locked without starting playback.
-        state.toggle_x0_lock();
-        assert!(state.x0_locked);
+        state.toggle_playback();
         assert!(!state.playing);
-
-        // Dragging the initial point still updates x0 explicitly.
-        state.set_x0_from_cursor(0.75);
-        assert!((state.params.x0 - 0.75).abs() < 1e-12);
-
-        state.toggle_x0_lock();
-        assert!(!state.x0_locked);
     }
 
     #[test]
