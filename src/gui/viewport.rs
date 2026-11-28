@@ -8,79 +8,124 @@ use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 use std::time::Instant;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CanvasDragMode {
+    InitialPoint,
+    Playback,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct CanvasDragState {
+    mode: CanvasDragMode,
     was_playing: bool,
     accum_dx: f32,
     did_drag: bool,
     pressed_at: Instant,
 }
 
-fn handle_canvas_interaction(ui: &Ui, resp: &egui::Response, state: &mut AppState) {
+/// Returns `true` if `cursor_x` is within the grab radius of the `x0` vertical guide on `rect`.
+#[must_use]
+pub fn is_near_initial_point(cursor_x: f32, rect: egui::Rect, x0: f64) -> bool {
+    let x0_px = rect.left() + (x0.clamp(0.0, 1.0) as f32) * rect.width();
+    (cursor_x - x0_px).abs() <= 12.0
+}
+
+fn handle_canvas_interaction(
+    ui: &Ui,
+    resp: &egui::Response,
+    state: &mut AppState,
+    allow_initial_point_drag: bool,
+) {
     let drag_id = resp.id.with("canvas_drag_state");
 
     if resp.drag_started() {
+        let near_x0 = allow_initial_point_drag
+            && resp
+                .interact_pointer_pos()
+                .is_some_and(|pos| is_near_initial_point(pos.x, resp.rect, state.params.x0));
+
+        let mode = if near_x0 {
+            CanvasDragMode::InitialPoint
+        } else {
+            CanvasDragMode::Playback
+        };
+
         let drag_state = CanvasDragState {
+            mode,
             was_playing: state.playing,
             accum_dx: 0.0,
             did_drag: false,
             pressed_at: Instant::now(),
         };
         ui.data_mut(|d| d.insert_temp(drag_id, drag_state));
-        if state.frame >= state.max_frame() {
-            state.frame = 0;
-            state.dirty = true;
+
+        if mode == CanvasDragMode::Playback {
+            if state.frame >= state.max_frame() {
+                state.frame = 0;
+                state.dirty = true;
+            }
+            state.playing = true;
+            state.x0_locked = true;
+            state.last_tick = None;
         }
-        state.playing = true;
-        state.x0_locked = true;
-        state.last_tick = None;
     }
 
     if resp.dragged() {
-        let dx = resp.drag_delta().x;
-        if dx.abs() > 0.0 {
-            let mut drag_state = ui
-                .data(|d| d.get_temp::<CanvasDragState>(drag_id))
-                .unwrap_or(CanvasDragState {
-                    was_playing: false,
-                    accum_dx: 0.0,
-                    did_drag: false,
-                    pressed_at: Instant::now(),
-                });
-            drag_state.did_drag = true;
-            state.playing = false;
-            state.last_tick = None;
-            drag_state.accum_dx += dx;
+        let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
+        if let Some(mut s) = drag_state {
+            match s.mode {
+                CanvasDragMode::InitialPoint => {
+                    if let Some(pos) = resp.interact_pointer_pos() {
+                        let x0 = cobweb_x_from_cursor(pos.x, resp.rect);
+                        state.set_x0_from_cursor(x0);
+                    }
+                }
+                CanvasDragMode::Playback => {
+                    let dx = resp.drag_delta().x;
+                    if dx.abs() > 0.0 {
+                        s.did_drag = true;
+                        state.playing = false;
+                        state.last_tick = None;
+                        s.accum_dx += dx;
 
-            let max_f = state.max_frame().max(1) as f32;
-            let px_per_frame = (resp.rect.width() / max_f).clamp(1.0, 8.0);
-            let steps = (drag_state.accum_dx / px_per_frame).trunc() as isize;
-            if steps != 0 {
-                drag_state.accum_dx -= (steps as f32) * px_per_frame;
-                state.scrub_frame(steps);
+                        let max_f = state.max_frame().max(1) as f32;
+                        let px_per_frame = (resp.rect.width() / max_f).clamp(1.0, 8.0);
+                        let steps = (s.accum_dx / px_per_frame).trunc() as isize;
+                        if steps != 0 {
+                            s.accum_dx -= (steps as f32) * px_per_frame;
+                            state.scrub_frame(steps);
+                        }
+                        ui.data_mut(|d| d.insert_temp(drag_id, s));
+                    }
+                }
             }
-            ui.data_mut(|d| d.insert_temp(drag_id, drag_state));
         }
     }
 
     if resp.clicked() {
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
-        let is_short_click = drag_state
-            .is_some_and(|s| !s.did_drag && s.pressed_at.elapsed().as_secs_f32() < 0.25);
-        if is_short_click {
-            if let Some(s) = drag_state {
-                state.playing = s.was_playing;
+        if let Some(s) = drag_state {
+            if s.mode == CanvasDragMode::Playback {
+                let is_short_click = !s.did_drag && s.pressed_at.elapsed().as_secs_f32() < 0.25;
+                if is_short_click {
+                    state.playing = s.was_playing;
+                    state.toggle_x0_lock();
+                } else {
+                    state.playing = false;
+                    state.last_tick = None;
+                }
             }
-            state.toggle_x0_lock();
-        } else {
-            state.playing = false;
-            state.last_tick = None;
         }
     } else if resp.drag_stopped() {
+        let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
-        state.playing = false;
-        state.last_tick = None;
+        if let Some(s) = drag_state {
+            if s.mode == CanvasDragMode::Playback {
+                state.playing = false;
+                state.last_tick = None;
+            }
+        }
     }
 }
 
@@ -269,7 +314,7 @@ impl CanvasViewport {
                             Image::new((primary_tex.id(), draw_size))
                                 .sense(egui::Sense::click_and_drag()),
                         );
-                        handle_canvas_interaction(ui, &resp, state);
+                        handle_canvas_interaction(ui, &resp, state, true);
                     });
                     return;
                 };
@@ -308,37 +353,42 @@ impl CanvasViewport {
                             Image::new((primary_tex.id(), cobweb_draw))
                                 .sense(egui::Sense::click_and_drag()),
                         );
-                        if !state.x0_locked {
-                            let hover_pos = cobweb_resp.hover_pos().filter(|_| {
-                                cobweb_resp.hovered() && !cobweb_resp.is_pointer_button_down_on()
+                        let near_x0 = cobweb_resp
+                            .hover_pos()
+                            .is_some_and(|pos| {
+                                is_near_initial_point(pos.x, cobweb_resp.rect, state.params.x0)
                             });
-                            let click_pos = cobweb_resp
-                                .interact_pointer_pos()
-                                .filter(|_| cobweb_resp.clicked());
-                            if let Some(pos) = hover_pos.or(click_pos) {
-                                let x0 = cobweb_x_from_cursor(pos.x, cobweb_resp.rect);
-                                state.set_x0_from_cursor(x0);
-                                let line_x = cobweb_resp.rect.left()
-                                    + (x0 as f32) * cobweb_resp.rect.width();
-                                ui.painter().line_segment(
-                                    [
-                                        egui::pos2(line_x, cobweb_resp.rect.top()),
-                                        egui::pos2(line_x, cobweb_resp.rect.bottom()),
-                                    ],
-                                    egui::Stroke::new(
-                                        1.0_f32,
-                                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 96),
-                                    ),
-                                );
-                            }
+                        if near_x0 {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                         }
-                        handle_canvas_interaction(ui, &cobweb_resp, state);
+                        handle_canvas_interaction(ui, &cobweb_resp, state, true);
+
+                        let x0_clamped = state.params.x0.clamp(0.0, 1.0) as f32;
+                        let x0_px = cobweb_resp.rect.left() + x0_clamped * cobweb_resp.rect.width();
+                        let x0_py = cobweb_resp.rect.bottom() - x0_clamped * cobweb_resp.rect.height();
+                        let marker_alpha = if near_x0 { 220 } else { 130 };
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(x0_px, cobweb_resp.rect.top()),
+                                egui::pos2(x0_px, cobweb_resp.rect.bottom()),
+                            ],
+                            egui::Stroke::new(
+                                if near_x0 { 1.5_f32 } else { 1.0_f32 },
+                                egui::Color32::from_rgba_unmultiplied(0, 220, 255, marker_alpha),
+                            ),
+                        );
+                        ui.painter().circle_filled(
+                            egui::pos2(x0_px, x0_py),
+                            if near_x0 { 5.0_f32 } else { 4.0_f32 },
+                            egui::Color32::from_rgba_unmultiplied(0, 220, 255, marker_alpha),
+                        );
+
                         ui.add_space(v_gap);
                         let strip_resp = ui.add(
                             Image::new((strip_tex.id(), strip_draw))
                                 .sense(egui::Sense::click_and_drag()),
                         );
-                        handle_canvas_interaction(ui, &strip_resp, state);
+                        handle_canvas_interaction(ui, &strip_resp, state, false);
                     });
 
                     if let Some(bif_tex) = &self.bifurcation_texture {
@@ -399,7 +449,7 @@ impl CanvasViewport {
                         Image::new((primary_tex.id(), draw_size))
                             .sense(egui::Sense::click_and_drag()),
                     );
-                    handle_canvas_interaction(ui, &resp, state);
+                    handle_canvas_interaction(ui, &resp, state, false);
                 });
             }
         }

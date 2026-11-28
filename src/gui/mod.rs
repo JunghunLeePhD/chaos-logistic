@@ -73,7 +73,7 @@ pub fn launch() -> eframe::Result<()> {
 mod tests {
     use super::*;
     use crate::gui::state::GuiMode;
-    use crate::gui::viewport::{bifurcation_r_from_cursor, cobweb_x_from_cursor};
+    use crate::gui::viewport::{bifurcation_r_from_cursor, cobweb_x_from_cursor, is_near_initial_point};
 
     #[test]
     fn headless_gui_renders_all_modes() {
@@ -115,34 +115,22 @@ mod tests {
     }
 
     #[test]
-    fn cobweb_hover_updates_x0() {
+    fn cobweb_initial_point_hit_test_and_cursor_mapping() {
         let rect = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(200.0, 200.0));
         assert!((cobweb_x_from_cursor(100.0, rect) - 0.0).abs() < 1e-6);
         assert!((cobweb_x_from_cursor(200.0, rect) - 0.5).abs() < 1e-6);
         assert!((cobweb_x_from_cursor(300.0, rect) - 1.0).abs() < 1e-6);
         assert!((cobweb_x_from_cursor(50.0, rect) - 0.0).abs() < 1e-6);
 
-        let ctx = egui::Context::default();
-        let mut app = ChaosApp::default();
-        app.state.params.width = 200;
-        app.state.params.height = 200;
-        app.state.params.strip_height = 40;
-        app.state.params.iterations = 10;
+        assert!(is_near_initial_point(200.0, rect, 0.5));
+        assert!(is_near_initial_point(210.0, rect, 0.5));
+        assert!(!is_near_initial_point(230.0, rect, 0.5));
 
-        let mut input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::pos2(0.0, 0.0),
-                egui::vec2(900.0, 600.0),
-            )),
-            ..Default::default()
-        };
-        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
-
-        // Central panel is below the top control panel; Cobweb image is centered horizontally.
-        input.events = vec![egui::Event::PointerMoved(egui::pos2(430.0, 350.0))];
-        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
-        assert!((app.state.params.x0 - 0.5).abs() > 0.01);
-        assert!(app.state.selected_preset.is_none());
+        let mut state = AppState::default();
+        state.set_x0_from_cursor(0.35);
+        assert!((state.params.x0 - 0.35).abs() < 1e-12);
+        assert!(state.selected_preset.is_none());
+        assert!(state.dirty);
     }
 
     #[test]
@@ -170,16 +158,15 @@ mod tests {
         state.set_x0_from_cursor(0.25);
         assert!((state.params.x0 - 0.25).abs() < 1e-12);
 
-        // Single click fixes x0 without starting playback.
+        // Single click toggles x0_locked without starting playback.
         state.toggle_x0_lock();
         assert!(state.x0_locked);
         assert!(!state.playing);
 
-        // Cursor moves should not overwrite x0 while locked.
+        // Dragging the initial point still updates x0 explicitly.
         state.set_x0_from_cursor(0.75);
-        assert!((state.params.x0 - 0.25).abs() < 1e-12);
+        assert!((state.params.x0 - 0.75).abs() < 1e-12);
 
-        // Single click unlocks x0 again.
         state.toggle_x0_lock();
         assert!(!state.x0_locked);
     }

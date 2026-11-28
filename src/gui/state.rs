@@ -193,12 +193,8 @@ impl AppState {
         self.dirty = true;
     }
 
-    /// Updates `x0` from a normalized `[0, 1]` cursor position on the Cobweb canvas
-    /// unless `x0_locked` is active.
+    /// Updates `x0` from dragging the initial point on the Cobweb canvas.
     pub fn set_x0_from_cursor(&mut self, x0: f64) {
-        if self.x0_locked {
-            return;
-        }
         let clamped = x0.clamp(0.0, 1.0);
         if (clamped - self.params.x0).abs() > 1e-6 {
             self.params.x0 = clamped;
