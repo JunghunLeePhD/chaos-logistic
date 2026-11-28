@@ -26,7 +26,7 @@ impl GuiMode {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::OrbitTrace => "Orbit Trace (Cobweb + Strip)",
+            Self::OrbitTrace => "Orbit Trace and Bifurcation Diagram",
             Self::BifurcationGrowth => "Bifurcation Diagram & Growth",
         }
     }
