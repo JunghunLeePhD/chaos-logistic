@@ -162,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn canvas_click_locks_x0_and_double_click_toggles_playback() {
+    fn canvas_click_locks_x0_and_hold_plays() {
         let mut state = AppState::default();
         assert!(!state.playing);
         assert!(!state.x0_locked);
@@ -178,16 +178,6 @@ mod tests {
         // Cursor moves should not overwrite x0 while locked.
         state.set_x0_from_cursor(0.75);
         assert!((state.params.x0 - 0.25).abs() < 1e-12);
-
-        // Double-click starts playback (resetting from end frame to 0) and keeps x0 locked.
-        state.toggle_playback();
-        assert!(state.playing);
-        assert!(state.x0_locked);
-        assert_eq!(state.frame, 0);
-
-        // Double-click again pauses playback.
-        state.toggle_playback();
-        assert!(!state.playing);
 
         // Single click unlocks x0 again.
         state.toggle_x0_lock();
