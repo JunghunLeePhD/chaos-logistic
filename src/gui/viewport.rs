@@ -70,7 +70,12 @@ fn handle_canvas_interaction(ui: &Ui, resp: &egui::Response, state: &mut AppStat
             state.toggle_x0_lock();
         }
     } else if resp.drag_stopped() {
+        let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
+        if let Some(s) = drag_state {
+            state.playing = s.was_playing;
+            state.last_tick = None;
+        }
     }
 }
 

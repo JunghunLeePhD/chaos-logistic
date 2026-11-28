@@ -1,6 +1,6 @@
 [package]
 name = "chaos-logistic"
-version = "1.1.12"
+version = "1.1.13"
 edition = "2021"
 description = "Rust simulation, animation exporter, and interactive GUI for the chaotic Logistic Map"
 license = "MIT"
