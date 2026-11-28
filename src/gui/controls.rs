@@ -60,30 +60,19 @@ fn show_params_and_presets_section(ui: &mut Ui, state: &mut AppState) {
     let mut changed = false;
 
     ui.horizontal(|ui| {
-        match state.mode {
-            GuiMode::OrbitTrace => {
-                if ui
-                    .add(Slider::new(&mut state.params.r, 0.0..=4.0).text("r (growth)"))
-                    .changed()
-                {
-                    state.selected_preset = None;
-                    changed = true;
-                }
-            }
-            GuiMode::BifurcationGrowth => {
-                changed |= ui
-                    .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))
-                    .changed();
-                changed |= ui
-                    .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
-                    .changed();
-                changed |= ui
-                    .add(Slider::new(&mut state.params.total_frames, 10..=2400).text("frames"))
-                    .changed();
-            }
+        if state.mode == GuiMode::BifurcationGrowth {
+            changed |= ui
+                .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))
+                .changed();
+            changed |= ui
+                .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
+                .changed();
+            changed |= ui
+                .add(Slider::new(&mut state.params.total_frames, 10..=2400).text("frames"))
+                .changed();
+            ui.add_space(6.0);
         }
 
-        ui.add_space(6.0);
         ui.vertical(|ui| {
             changed |= orbit_range_slider(
                 ui,
@@ -122,17 +111,6 @@ fn icon_button(
 
 fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
     ui.label("Playback");
-    let max_f = state.max_frame();
-    ui.spacing_mut().slider_width = 180.0;
-    if ui
-        .add(Slider::new(&mut state.frame, 0..=max_f))
-        .on_hover_text("Frame (drag initial point to move x0, double-click canvas to play/pause, drag to scrub)")
-        .changed()
-    {
-        state.playing = false;
-        state.dirty = true;
-    }
-
     ui.horizontal(|ui| {
         ui.checkbox(&mut state.looping, "Loop");
         ui.separator();
