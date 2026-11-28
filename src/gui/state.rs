@@ -143,7 +143,7 @@ impl Default for AppState {
             mode: GuiMode::OrbitTrace,
             selected_preset: Some(4),
             params: SceneParams {
-                iterations: 100,
+                iterations: 1000,
                 ..SceneParams::default()
             },
             max_orbit_steps: 10_000,
@@ -151,7 +151,7 @@ impl Default for AppState {
             playing: false,
             x0_locked: false,
             looping: true,
-            frame: 99,
+            frame: 999,
             fps: FpsOption::Fps30,
             last_tick: None,
             output_dir: String::from("output"),
@@ -536,7 +536,7 @@ mod tests {
         state.scrub_frame(-20);
         assert_eq!(state.frame, 0);
 
-        state.scrub_frame(500);
+        state.scrub_frame(5000);
         assert_eq!(state.frame, state.max_frame());
     }
 }
