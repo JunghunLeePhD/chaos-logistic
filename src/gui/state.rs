@@ -131,6 +131,7 @@ pub struct AppState {
     pub last_tick: Option<Instant>,
     pub output_dir: String,
     pub dirty: bool,
+    pub settings_open: bool,
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
@@ -151,6 +152,7 @@ impl Default for AppState {
             last_tick: None,
             output_dir: String::from("output"),
             dirty: true,
+            settings_open: false,
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }

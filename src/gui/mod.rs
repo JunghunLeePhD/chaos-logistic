@@ -1,11 +1,13 @@
 //! Interactive `eframe`/`egui` GUI for exploring and exporting Logistic Map visualizations.
 
 pub mod controls;
+pub mod settings;
 pub mod state;
 pub mod viewport;
 
 use controls::show_controls;
 use eframe::egui;
+use settings::show_settings_window;
 use state::AppState;
 use std::time::Instant;
 use viewport::{show_status_bar, CanvasViewport};
@@ -28,10 +30,7 @@ impl ChaosApp {
             .resizable(true)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    let snapshot = self
-                        .viewport
-                        .snapshot_canvas(self.state.mode, &self.state.palette);
-                    show_controls(ui, &mut self.state, snapshot);
+                    show_controls(ui, &mut self.state);
                 });
             });
 
@@ -42,6 +41,8 @@ impl ChaosApp {
         egui::CentralPanel::default().show(ctx, |ui| {
             self.viewport.show_canvas(ui, &mut self.state);
         });
+
+        show_settings_window(ctx, &mut self.state, &self.viewport);
 
         if self.state.playing || self.state.is_exporting() || self.state.dirty {
             ctx.request_repaint();
@@ -138,5 +139,21 @@ mod tests {
         let _ = ctx.run(input, |ctx| app.render_ui(ctx));
         assert!((app.state.params.x0 - 0.5).abs() > 0.01);
         assert!(app.state.selected_preset.is_none());
+    }
+
+    #[test]
+    fn settings_window_renders_when_open() {
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 100;
+        app.state.params.height = 100;
+        app.state.params.strip_height = 20;
+        app.state.params.iterations = 5;
+        app.state.settings_open = true;
+
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            app.render_ui(ctx);
+        });
+        assert!(app.state.settings_open);
     }
 }
