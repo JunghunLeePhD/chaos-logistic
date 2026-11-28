@@ -5,6 +5,16 @@ use crate::animation::{render_frame, render_orbit_trace_pair, Mode};
 use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 
+/// Converts a horizontal pointer coordinate inside `rect` to a normalized `x0` in `0.0..=1.0`.
+#[must_use]
+pub fn cobweb_x_from_cursor(cursor_x: f32, rect: egui::Rect) -> f64 {
+    let width = rect.width();
+    if width <= 0.0 {
+        return 0.5;
+    }
+    f64::from((cursor_x - rect.left()) / width).clamp(0.0, 1.0)
+}
+
 /// Manages the offscreen [`Canvas`] instances and their GPU [`TextureHandle`]s.
 #[derive(Default)]
 pub struct CanvasViewport {
@@ -85,7 +95,7 @@ impl CanvasViewport {
     }
 
     /// Draws the cached texture(s) centered inside `ui`, preserving aspect ratio.
-    pub fn show_canvas(&self, ui: &mut Ui, mode: GuiMode) {
+    pub fn show_canvas(&self, ui: &mut Ui, state: &mut AppState) {
         let Some(primary_tex) = &self.primary_texture else {
             return;
         };
@@ -95,7 +105,7 @@ impl CanvasViewport {
             return;
         }
 
-        match mode {
+        match state.mode {
             GuiMode::OrbitTrace => {
                 let Some(strip_tex) = &self.strip_texture else {
                     let scale = (avail.x / primary_size.x)
@@ -124,7 +134,28 @@ impl CanvasViewport {
                     if top_pad > 0.0 {
                         ui.add_space(top_pad);
                     }
-                    ui.add(Image::new((primary_tex.id(), cobweb_draw)));
+                    let cobweb_resp = ui.add(
+                        Image::new((primary_tex.id(), cobweb_draw))
+                            .sense(egui::Sense::click_and_drag()),
+                    );
+                    if cobweb_resp.hovered() {
+                        if let Some(pos) = cobweb_resp.hover_pos() {
+                            let x0 = cobweb_x_from_cursor(pos.x, cobweb_resp.rect);
+                            state.set_x0_from_cursor(x0);
+                            let line_x = cobweb_resp.rect.left()
+                                + (x0 as f32) * cobweb_resp.rect.width();
+                            ui.painter().line_segment(
+                                [
+                                    egui::pos2(line_x, cobweb_resp.rect.top()),
+                                    egui::pos2(line_x, cobweb_resp.rect.bottom()),
+                                ],
+                                egui::Stroke::new(
+                                    1.0_f32,
+                                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 96),
+                                ),
+                            );
+                        }
+                    }
                     ui.add_space(gap);
                     ui.add(Image::new((strip_tex.id(), strip_draw)));
                 });

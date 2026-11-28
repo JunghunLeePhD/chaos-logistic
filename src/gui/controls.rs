@@ -76,13 +76,6 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
                 state.selected_preset = None;
                 changed = true;
             }
-            if ui
-                .add(Slider::new(&mut state.params.x0, 0.0..=1.0).text("x0 (initial)"))
-                .changed()
-            {
-                state.selected_preset = None;
-                changed = true;
-            }
         }
         GuiMode::BifurcationGrowth => {
             changed |= ui
@@ -91,15 +84,15 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
             changed |= ui
                 .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
                 .changed();
-            if ui
-                .add(Slider::new(&mut state.params.x0, 0.0..=1.0).text("x0"))
-                .changed()
-            {
-                state.selected_preset = None;
-                changed = true;
-            }
         }
     }
+
+    ui.horizontal(|ui| {
+        ui.label(format!("x0 (initial): {:.4}", state.params.x0));
+        if state.mode == GuiMode::OrbitTrace {
+            ui.weak("(hover Cobweb)");
+        }
+    });
 
     changed |= ui
         .add(Slider::new(&mut state.params.iterations, 1..=1000).text("iterations"))

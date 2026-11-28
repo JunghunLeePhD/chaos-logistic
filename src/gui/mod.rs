@@ -23,10 +23,6 @@ impl ChaosApp {
         self.state.advance_playback(Instant::now());
         self.viewport.ensure_updated(ctx, &mut self.state);
 
-        if self.state.playing || self.state.is_exporting() {
-            ctx.request_repaint();
-        }
-
         egui::SidePanel::left("controls_panel")
             .default_width(280.0)
             .resizable(true)
@@ -44,8 +40,12 @@ impl ChaosApp {
         });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            self.viewport.show_canvas(ui, self.state.mode);
+            self.viewport.show_canvas(ui, &mut self.state);
         });
+
+        if self.state.playing || self.state.is_exporting() || self.state.dirty {
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -75,6 +75,7 @@ pub fn launch() -> eframe::Result<()> {
 mod tests {
     use super::*;
     use crate::gui::state::GuiMode;
+    use crate::gui::viewport::cobweb_x_from_cursor;
 
     #[test]
     fn headless_gui_renders_all_modes() {
@@ -106,5 +107,36 @@ mod tests {
             }
             assert!(!app.state.dirty);
         }
+    }
+
+    #[test]
+    fn cobweb_hover_updates_x0() {
+        let rect = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(200.0, 200.0));
+        assert!((cobweb_x_from_cursor(100.0, rect) - 0.0).abs() < 1e-6);
+        assert!((cobweb_x_from_cursor(200.0, rect) - 0.5).abs() < 1e-6);
+        assert!((cobweb_x_from_cursor(300.0, rect) - 1.0).abs() < 1e-6);
+        assert!((cobweb_x_from_cursor(50.0, rect) - 0.0).abs() < 1e-6);
+
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.strip_height = 40;
+        app.state.params.iterations = 10;
+
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        // Central panel starts right of the ~280px side panel; Cobweb image is centered horizontally.
+        input.events = vec![egui::Event::PointerMoved(egui::pos2(500.0, 150.0))];
+        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
+        assert!((app.state.params.x0 - 0.5).abs() > 0.01);
+        assert!(app.state.selected_preset.is_none());
     }
 }
