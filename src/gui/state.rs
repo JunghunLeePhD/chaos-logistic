@@ -257,6 +257,16 @@ impl AppState {
         self.dirty = true;
     }
 
+    /// Scrubs the current frame by `delta` (clamped to `0..=max_frame()`).
+    pub fn scrub_frame(&mut self, delta: isize) {
+        let max_f = self.max_frame() as isize;
+        let next = (self.frame as isize + delta).clamp(0, max_f) as usize;
+        if next != self.frame {
+            self.frame = next;
+            self.dirty = true;
+        }
+    }
+
     /// Steps the current frame by `delta` (wrapping if `looping` is enabled).
     pub fn step_frame(&mut self, delta: isize) {
         let max_f = self.max_frame();
@@ -495,5 +505,21 @@ mod tests {
         assert_eq!(state.params.skip_transient, 199);
         assert_eq!(state.params.iterations, 1);
         assert_eq!(state.frame, 0);
+    }
+
+    #[test]
+    fn scrub_frame_moves_forward_and_backward_clamped() {
+        let mut state = AppState::default();
+        state.frame = 10;
+        state.dirty = false;
+        state.scrub_frame(5);
+        assert_eq!(state.frame, 15);
+        assert!(state.dirty);
+
+        state.scrub_frame(-20);
+        assert_eq!(state.frame, 0);
+
+        state.scrub_frame(500);
+        assert_eq!(state.frame, state.max_frame());
     }
 }
