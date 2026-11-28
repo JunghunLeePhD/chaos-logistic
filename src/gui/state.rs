@@ -56,6 +56,36 @@ impl GuiMode {
     }
 }
 
+/// Discrete playback frame-rate presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FpsOption {
+    Fps30,
+    Fps60,
+    Fps120,
+}
+
+impl FpsOption {
+    pub const ALL: [Self; 3] = [Self::Fps30, Self::Fps60, Self::Fps120];
+
+    #[must_use]
+    pub const fn as_f64(self) -> f64 {
+        match self {
+            Self::Fps30 => 30.0,
+            Self::Fps60 => 60.0,
+            Self::Fps120 => 120.0,
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Fps30 => "30",
+            Self::Fps60 => "60",
+            Self::Fps120 => "120",
+        }
+    }
+}
+
 /// Named dynamical regime preset.
 #[derive(Debug, Clone, Copy)]
 pub struct Preset {
@@ -97,7 +127,7 @@ pub struct AppState {
     pub playing: bool,
     pub looping: bool,
     pub frame: usize,
-    pub fps: f32,
+    pub fps: FpsOption,
     pub last_tick: Option<Instant>,
     pub output_dir: String,
     pub dirty: bool,
@@ -117,7 +147,7 @@ impl Default for AppState {
             playing: false,
             looping: true,
             frame: 99,
-            fps: 30.0,
+            fps: FpsOption::Fps30,
             last_tick: None,
             output_dir: String::from("output"),
             dirty: true,
@@ -215,7 +245,7 @@ impl AppState {
             self.last_tick = None;
             return;
         }
-        let frame_secs = 1.0 / f64::from(self.fps.max(1.0));
+        let frame_secs = 1.0 / self.fps.as_f64();
         let Some(prev) = self.last_tick else {
             self.last_tick = Some(now);
             return;
@@ -401,5 +431,21 @@ mod tests {
         state.frame = 0;
         state.step_frame(-1);
         assert_eq!(state.frame, state.max_frame());
+    }
+
+    #[test]
+    fn fps_option_values_and_playback_advance() {
+        assert_eq!(
+            FpsOption::ALL.map(FpsOption::as_f64),
+            [30.0, 60.0, 120.0]
+        );
+        let mut state = AppState::default();
+        state.fps = FpsOption::Fps60;
+        state.playing = true;
+        state.frame = 0;
+        let t0 = Instant::now();
+        state.advance_playback(t0);
+        state.advance_playback(t0 + std::time::Duration::from_millis(20));
+        assert_eq!(state.frame, 1);
     }
 }

@@ -1,6 +1,6 @@
 //! Left control panel widgets for the interactive GUI.
 
-use super::state::{AppState, ExportStatus, GuiMode, PRESETS};
+use super::state::{AppState, ExportStatus, FpsOption, GuiMode, PRESETS};
 use crate::render::{Canvas, Color, Palette};
 use egui::{CollapsingHeader, ComboBox, ProgressBar, Slider, Ui};
 
@@ -170,7 +170,11 @@ fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
 
     ui.horizontal(|ui| {
         ui.checkbox(&mut state.looping, "Loop");
-        ui.add(Slider::new(&mut state.fps, 1.0..=120.0).text("FPS"));
+        ui.separator();
+        ui.label("FPS:");
+        for opt in FpsOption::ALL {
+            ui.selectable_value(&mut state.fps, opt, opt.label());
+        }
     });
 }
 
