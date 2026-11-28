@@ -112,30 +112,94 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
     }
 }
 
+fn icon_button(
+    ui: &mut Ui,
+    size: egui::Vec2,
+    tooltip: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect, egui::Color32),
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact(&response);
+        ui.painter().rect(
+            rect,
+            visuals.rounding,
+            visuals.bg_fill,
+            visuals.bg_stroke,
+        );
+        draw(ui.painter(), rect, visuals.text_color());
+    }
+    response.on_hover_text(tooltip)
+}
+
 fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
     ui.label("Playback");
+    let btn_size = egui::vec2(28.0, 24.0);
     ui.horizontal(|ui| {
-        let play_label = if state.playing { "Pause" } else { "Play" };
-        if ui.button(play_label).clicked() {
+        let play_tooltip = if state.playing { "Pause" } else { "Play" };
+        let playing = state.playing;
+        let play_resp = icon_button(ui, btn_size, play_tooltip, |painter, rect, color| {
+            let inner = rect.shrink2(egui::vec2(8.0, 6.0));
+            if playing {
+                let bar_w = (inner.width() * 0.3).max(2.0);
+                painter.rect_filled(
+                    egui::Rect::from_min_max(
+                        inner.min,
+                        egui::pos2(inner.left() + bar_w, inner.bottom()),
+                    ),
+                    0.0,
+                    color,
+                );
+                painter.rect_filled(
+                    egui::Rect::from_min_max(
+                        egui::pos2(inner.right() - bar_w, inner.top()),
+                        inner.max,
+                    ),
+                    0.0,
+                    color,
+                );
+            } else {
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        inner.left_top(),
+                        inner.left_bottom(),
+                        egui::pos2(inner.right(), inner.center().y),
+                    ],
+                    color,
+                    egui::Stroke::NONE,
+                ));
+            }
+        });
+        if play_resp.clicked() {
             state.playing = !state.playing;
             state.last_tick = None;
         }
-        if ui.button("-1").clicked() {
-            state.playing = false;
-            state.step_frame(-1);
-        }
-        if ui.button("+1").clicked() {
-            state.playing = false;
-            state.step_frame(1);
-        }
-        if ui.button("Start").clicked() {
+
+        let start_resp = icon_button(ui, btn_size, "Start", |painter, rect, color| {
+            let inner = rect.shrink2(egui::vec2(7.0, 6.0));
+            let bar_w = 2.0_f32;
+            painter.rect_filled(
+                egui::Rect::from_min_max(
+                    inner.min,
+                    egui::pos2(inner.left() + bar_w, inner.bottom()),
+                ),
+                0.0,
+                color,
+            );
+            let tri_left = inner.left() + bar_w + 1.5;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(tri_left, inner.center().y),
+                    inner.right_bottom(),
+                    inner.right_top(),
+                ],
+                color,
+                egui::Stroke::NONE,
+            ));
+        });
+        if start_resp.clicked() {
             state.playing = false;
             state.frame = 0;
-            state.dirty = true;
-        }
-        if ui.button("End").clicked() {
-            state.playing = false;
-            state.frame = state.max_frame();
             state.dirty = true;
         }
     });
