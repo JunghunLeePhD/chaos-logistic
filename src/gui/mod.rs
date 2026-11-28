@@ -153,4 +153,20 @@ mod tests {
         });
         assert!(app.state.settings_open);
     }
+
+    #[test]
+    fn canvas_click_toggles_and_double_click_restarts_playback() {
+        let mut state = AppState::default();
+        assert!(!state.playing);
+        state.toggle_playback();
+        assert!(state.playing);
+        state.toggle_playback();
+        assert!(!state.playing);
+
+        state.frame = 42;
+        state.restart_playback();
+        assert_eq!(state.frame, 0);
+        assert!(state.playing);
+        assert!(state.dirty);
+    }
 }

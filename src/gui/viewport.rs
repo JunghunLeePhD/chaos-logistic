@@ -5,6 +5,14 @@ use crate::animation::{render_frame, render_orbit_trace_pair, Mode};
 use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 
+fn handle_canvas_click(resp: &egui::Response, state: &mut AppState) {
+    if resp.double_clicked() {
+        state.restart_playback();
+    } else if resp.clicked() {
+        state.toggle_playback();
+    }
+}
+
 /// Converts a horizontal pointer coordinate inside `rect` to a normalized `x0` in `0.0..=1.0`.
 #[must_use]
 pub fn cobweb_x_from_cursor(cursor_x: f32, rect: egui::Rect) -> f64 {
@@ -113,7 +121,10 @@ impl CanvasViewport {
                         .max(0.01);
                     let draw_size = primary_size * scale;
                     ui.centered_and_justified(|ui| {
-                        ui.add(Image::new((primary_tex.id(), draw_size)));
+                        let resp = ui.add(
+                            Image::new((primary_tex.id(), draw_size)).sense(egui::Sense::click()),
+                        );
+                        handle_canvas_click(&resp, state);
                     });
                     return;
                 };
@@ -138,6 +149,7 @@ impl CanvasViewport {
                         Image::new((primary_tex.id(), cobweb_draw))
                             .sense(egui::Sense::click_and_drag()),
                     );
+                    handle_canvas_click(&cobweb_resp, state);
                     if cobweb_resp.hovered() {
                         if let Some(pos) = cobweb_resp.hover_pos() {
                             let x0 = cobweb_x_from_cursor(pos.x, cobweb_resp.rect);
@@ -157,7 +169,10 @@ impl CanvasViewport {
                         }
                     }
                     ui.add_space(gap);
-                    ui.add(Image::new((strip_tex.id(), strip_draw)));
+                    let strip_resp = ui.add(
+                        Image::new((strip_tex.id(), strip_draw)).sense(egui::Sense::click()),
+                    );
+                    handle_canvas_click(&strip_resp, state);
                 });
             }
             GuiMode::BifurcationGrowth => {
@@ -167,7 +182,10 @@ impl CanvasViewport {
                 let draw_size = primary_size * scale;
 
                 ui.centered_and_justified(|ui| {
-                    ui.add(Image::new((primary_tex.id(), draw_size)));
+                    let resp = ui.add(
+                        Image::new((primary_tex.id(), draw_size)).sense(egui::Sense::click()),
+                    );
+                    handle_canvas_click(&resp, state);
                 });
             }
         }

@@ -234,6 +234,20 @@ impl AppState {
         self.clamp_frame();
     }
 
+    /// Toggles animation playback on/off.
+    pub fn toggle_playback(&mut self) {
+        self.playing = !self.playing;
+        self.last_tick = None;
+    }
+
+    /// Restarts animation playback from frame 0.
+    pub fn restart_playback(&mut self) {
+        self.frame = 0;
+        self.playing = true;
+        self.last_tick = None;
+        self.dirty = true;
+    }
+
     /// Steps the current frame by `delta` (wrapping if `looping` is enabled).
     pub fn step_frame(&mut self, delta: isize) {
         let max_f = self.max_frame();
