@@ -146,7 +146,7 @@ impl Default for AppState {
                 iterations: 100,
                 ..SceneParams::default()
             },
-            max_orbit_steps: 1000,
+            max_orbit_steps: 10_000,
             palette: Palette::default(),
             playing: false,
             x0_locked: false,

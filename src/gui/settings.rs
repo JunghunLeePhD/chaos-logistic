@@ -43,7 +43,7 @@ fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
                     ui.label("Max iterations:");
                     ui.add(
                         egui::DragValue::new(&mut state.max_orbit_steps)
-                            .range(10..=10_000)
+                            .range(10..=100_000)
                             .speed(10.0),
                     )
                     .changed()
