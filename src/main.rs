@@ -15,6 +15,7 @@ fn main() {
 
     match cmd {
         Command::Help => println!("{}", usage()),
+        Command::Version => println!("chaos-logistic v{}", chaos_logistic::VERSION),
         Command::Batch(config) => {
             println!("Running batch export into '{}'...", config.output_dir.display());
             let progress = Arc::new(|done: usize, total: usize| {

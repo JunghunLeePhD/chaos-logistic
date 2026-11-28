@@ -7,7 +7,10 @@ use egui::{CollapsingHeader, ComboBox, ProgressBar, Slider, Ui};
 
 /// Renders the left control panel.
 pub fn show_controls(ui: &mut Ui, state: &mut AppState, current_canvas: Option<&Canvas>) {
-    ui.heading("Logistic Chaos");
+    ui.horizontal(|ui| {
+        ui.heading("Logistic Chaos");
+        ui.weak(format!("v{}", crate::VERSION));
+    });
     ui.separator();
 
     show_mode_section(ui, state);

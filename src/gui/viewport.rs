@@ -75,5 +75,7 @@ pub fn show_status_bar(ui: &mut Ui, state: &AppState) {
         ui.label(format!("frame {}/{}", state.frame, max_f));
         ui.separator();
         ui.label(format!("orbit tail: [{tail}]"));
+        ui.separator();
+        ui.weak(format!("v{}", crate::VERSION));
     });
 }

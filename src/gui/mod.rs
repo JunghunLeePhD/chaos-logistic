@@ -62,7 +62,7 @@ pub fn launch() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Chaos Logistic Map",
+        &format!("Chaos Logistic Map v{}", crate::VERSION),
         options,
         Box::new(|_cc| Ok(Box::new(ChaosApp::default()))),
     )
