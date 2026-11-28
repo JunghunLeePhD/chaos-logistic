@@ -1,8 +1,8 @@
 //! Texture upload cache, aspect-preserving canvas display, and bottom status bar.
 
 use super::state::{AppState, GuiMode};
-use crate::animation::scene::render_bifurcation;
-use crate::animation::{render_frame, render_orbit_trace_pair, Mode};
+use crate::animation::scene::{render_bifurcation, render_cobweb};
+use crate::animation::{render_frame, Mode};
 use crate::math::make_logistic_map;
 use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
@@ -187,8 +187,6 @@ impl BifurcationCacheKey {
 pub struct CanvasViewport {
     primary_texture: Option<TextureHandle>,
     primary_canvas: Option<Canvas>,
-    strip_texture: Option<TextureHandle>,
-    strip_canvas: Option<Canvas>,
     bifurcation_texture: Option<TextureHandle>,
     bifurcation_canvas: Option<Canvas>,
     bifurcation_key: Option<BifurcationCacheKey>,
@@ -217,12 +215,19 @@ impl CanvasViewport {
         }
         match state.mode {
             GuiMode::OrbitTrace => {
-                let (cobweb, strip) =
-                    render_orbit_trace_pair(&state.params, &state.palette, state.frame);
+                let map = make_logistic_map(state.params.r);
+                let cobweb = render_cobweb(
+                    state.params.width,
+                    state.params.height,
+                    &map,
+                    state.params.x0,
+                    state.params.iterations,
+                    state.params.skip_transient,
+                    state.frame + 1,
+                    &state.palette,
+                );
                 upload_texture(ctx, &mut self.primary_texture, "chaos_canvas", &cobweb);
-                upload_texture(ctx, &mut self.strip_texture, "chaos_strip_canvas", &strip);
                 self.primary_canvas = Some(cobweb);
-                self.strip_canvas = Some(strip);
 
                 let bif_key = BifurcationCacheKey::from_state(state);
                 if self.bifurcation_key.as_ref() != Some(&bif_key) || self.bifurcation_texture.is_none() {
@@ -252,7 +257,6 @@ impl CanvasViewport {
                 );
                 upload_texture(ctx, &mut self.primary_texture, "chaos_canvas", &canvas);
                 self.primary_canvas = Some(canvas);
-                self.strip_canvas = None;
                 self.bifurcation_canvas = None;
                 self.bifurcation_key = None;
             }
@@ -266,29 +270,16 @@ impl CanvasViewport {
         self.primary_canvas.as_ref()
     }
 
-    /// Returns the most recently rendered Orbit Strip [`Canvas`], if in `OrbitTrace` mode.
-    #[must_use]
-    pub fn strip_canvas(&self) -> Option<&Canvas> {
-        self.strip_canvas.as_ref()
-    }
-
     /// Returns the right-side Bifurcation [`Canvas`] rendered in `OrbitTrace` mode.
     #[must_use]
     pub fn bifurcation_canvas(&self) -> Option<&Canvas> {
         self.bifurcation_canvas.as_ref()
     }
 
-    /// Returns a composite snapshot [`Canvas`] suitable for saving as `.ppm`.
+    /// Returns a snapshot [`Canvas`] suitable for saving as `.ppm`.
     #[must_use]
-    pub fn snapshot_canvas(&self, mode: GuiMode, palette: &Palette) -> Option<Canvas> {
-        match mode {
-            GuiMode::OrbitTrace => match (&self.primary_canvas, &self.strip_canvas) {
-                (Some(top), Some(bottom)) => Some(Canvas::vstack(top, bottom, 4, palette.guide)),
-                (Some(top), None) => Some(top.clone()),
-                _ => None,
-            },
-            GuiMode::BifurcationGrowth => self.primary_canvas.clone(),
-        }
+    pub fn snapshot_canvas(&self, _mode: GuiMode, _palette: &Palette) -> Option<Canvas> {
+        self.primary_canvas.clone()
     }
 
     /// Draws the cached texture(s) centered inside `ui`, preserving aspect ratio.
@@ -304,41 +295,23 @@ impl CanvasViewport {
 
         match state.mode {
             GuiMode::OrbitTrace => {
-                let Some(strip_tex) = &self.strip_texture else {
-                    let scale = (avail.x / primary_size.x)
-                        .min(avail.y / primary_size.y)
-                        .max(0.01);
-                    let draw_size = primary_size * scale;
-                    ui.centered_and_justified(|ui| {
-                        let resp = ui.add(
-                            Image::new((primary_tex.id(), draw_size))
-                                .sense(egui::Sense::click_and_drag()),
-                        );
-                        handle_canvas_interaction(ui, &resp, state, true);
-                    });
-                    return;
-                };
-                let strip_size = strip_tex.size_vec2();
                 let bif_size = self
                     .bifurcation_texture
                     .as_ref()
                     .map_or(egui::Vec2::ZERO, |t| t.size_vec2());
                 let h_gap = if self.bifurcation_texture.is_some() { 12.0_f32 } else { 0.0_f32 };
-                let v_gap = 8.0_f32;
-                let total_w = primary_size.x.max(strip_size.x) + bif_size.x;
-                let total_h = (primary_size.y + strip_size.y).max(bif_size.y);
+                let total_w = primary_size.x + bif_size.x;
+                let total_h = primary_size.y.max(bif_size.y);
                 let avail_w = (avail.x - h_gap).max(1.0);
-                let avail_h = (avail.y - v_gap).max(1.0);
+                let avail_h = avail.y.max(1.0);
                 let scale = (avail_w / total_w).min(avail_h / total_h).max(0.01);
 
                 let cobweb_draw = primary_size * scale;
-                let strip_draw = egui::vec2(cobweb_draw.x, strip_size.y * scale);
                 let bif_draw = bif_size * scale;
 
-                let left_h = cobweb_draw.y + v_gap + strip_draw.y;
                 let block_w = cobweb_draw.x + h_gap + bif_draw.x;
                 let left_pad = ((avail.x - block_w) * 0.5).max(0.0);
-                let left_top_pad = ((avail.y - left_h) * 0.5).max(0.0);
+                let left_top_pad = ((avail.y - cobweb_draw.y) * 0.5).max(0.0);
                 let right_top_pad = ((avail.y - bif_draw.y) * 0.5).max(0.0);
 
                 ui.horizontal(|ui| {
@@ -382,13 +355,6 @@ impl CanvasViewport {
                             if near_x0 { 5.0_f32 } else { 4.0_f32 },
                             egui::Color32::from_rgba_unmultiplied(0, 220, 255, marker_alpha),
                         );
-
-                        ui.add_space(v_gap);
-                        let strip_resp = ui.add(
-                            Image::new((strip_tex.id(), strip_draw))
-                                .sense(egui::Sense::click_and_drag()),
-                        );
-                        handle_canvas_interaction(ui, &strip_resp, state, false);
                     });
 
                     if let Some(bif_tex) = &self.bifurcation_texture {

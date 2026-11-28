@@ -1,6 +1,6 @@
 //! Dedicated Settings window containing Colors and PPM Export controls.
 
-use super::state::{AppState, ExportStatus, GuiMode};
+use super::state::{AppState, ExportStatus};
 use super::viewport::CanvasViewport;
 use crate::render::{Color, Palette};
 use egui::{CollapsingHeader, ProgressBar, Ui};
@@ -76,15 +76,6 @@ fn show_canvas_section(ui: &mut Ui, state: &mut AppState) {
                             .prefix("H "),
                     )
                     .changed();
-                if state.mode == GuiMode::OrbitTrace {
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(&mut state.params.strip_height)
-                                .range(20..=400)
-                                .prefix("Strip "),
-                        )
-                        .changed();
-                }
             });
             if changed {
                 state.dirty = true;

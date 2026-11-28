@@ -94,12 +94,6 @@ mod tests {
             assert_eq!(canvas.width(), 120);
             assert_eq!(canvas.height(), 120);
             if mode == GuiMode::OrbitTrace {
-                let strip = app
-                    .viewport
-                    .strip_canvas()
-                    .expect("strip canvas should be rendered in OrbitTrace mode");
-                assert_eq!(strip.width(), 120);
-                assert_eq!(strip.height(), 24);
                 let bif = app
                     .viewport
                     .bifurcation_canvas()
@@ -107,7 +101,6 @@ mod tests {
                 assert_eq!(bif.width(), 120);
                 assert_eq!(bif.height(), 120);
             } else {
-                assert!(app.viewport.strip_canvas().is_none());
                 assert!(app.viewport.bifurcation_canvas().is_none());
             }
             assert!(!app.state.dirty);
