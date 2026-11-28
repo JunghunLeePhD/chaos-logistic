@@ -126,7 +126,7 @@ fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
     ui.spacing_mut().slider_width = 180.0;
     if ui
         .add(Slider::new(&mut state.frame, 0..=max_f))
-        .on_hover_text("Frame (click canvas to play/pause, double-click to restart)")
+        .on_hover_text("Frame (click canvas to fix x0, double-click to play/pause, drag to scrub)")
         .changed()
     {
         state.playing = false;

@@ -241,10 +241,21 @@ impl AppState {
         self.clamp_frame();
     }
 
-    /// Toggles animation playback on/off and locks `x0` while playing.
+    /// Toggles fixing the initial point `x0` (disabling/enabling cursor hover updates).
+    pub fn toggle_x0_lock(&mut self) {
+        self.x0_locked = !self.x0_locked;
+    }
+
+    /// Toggles animation playback on double-click, resetting to frame 0 if at the end.
     pub fn toggle_playback(&mut self) {
         self.playing = !self.playing;
-        self.x0_locked = self.playing;
+        if self.playing {
+            if self.frame >= self.max_frame() {
+                self.frame = 0;
+                self.dirty = true;
+            }
+            self.x0_locked = true;
+        }
         self.last_tick = None;
     }
 
