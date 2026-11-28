@@ -123,6 +123,7 @@ pub struct AppState {
     pub mode: GuiMode,
     pub selected_preset: Option<usize>,
     pub params: SceneParams,
+    pub max_orbit_steps: usize,
     pub palette: Palette,
     pub playing: bool,
     pub looping: bool,
@@ -144,6 +145,7 @@ impl Default for AppState {
                 iterations: 100,
                 ..SceneParams::default()
             },
+            max_orbit_steps: 1000,
             palette: Palette::default(),
             playing: false,
             looping: true,
@@ -221,6 +223,15 @@ impl AppState {
     /// Clamps `frame` into `0..=max_frame()`.
     pub fn clamp_frame(&mut self) {
         self.frame = self.frame.min(self.max_frame());
+    }
+
+    /// Clamps `skip_transient` and `iterations` within `1..=max_orbit_steps`.
+    pub fn clamp_orbit_steps(&mut self) {
+        let max_steps = self.max_orbit_steps.max(1);
+        self.params.skip_transient = self.params.skip_transient.min(max_steps - 1);
+        let max_iter = max_steps - self.params.skip_transient;
+        self.params.iterations = self.params.iterations.clamp(1, max_iter);
+        self.clamp_frame();
     }
 
     /// Steps the current frame by `delta` (wrapping if `looping` is enabled).
@@ -449,5 +460,17 @@ mod tests {
         state.advance_playback(t0);
         state.advance_playback(t0 + std::time::Duration::from_millis(20));
         assert_eq!(state.frame, 1);
+    }
+
+    #[test]
+    fn clamp_orbit_steps_respects_upper_limit() {
+        let mut state = AppState::default();
+        state.params.skip_transient = 300;
+        state.params.iterations = 500;
+        state.max_orbit_steps = 200;
+        state.clamp_orbit_steps();
+        assert_eq!(state.params.skip_transient, 199);
+        assert_eq!(state.params.iterations, 1);
+        assert_eq!(state.frame, 0);
     }
 }

@@ -113,6 +113,7 @@ fn show_params_and_presets_section(ui: &mut Ui, state: &mut AppState) {
                 ui,
                 &mut state.params.skip_transient,
                 &mut state.params.iterations,
+                state.max_orbit_steps,
             );
         });
     });
@@ -271,9 +272,11 @@ fn orbit_range_slider(
     ui: &mut Ui,
     skip_transient: &mut usize,
     iterations: &mut usize,
+    max_steps: usize,
 ) -> bool {
-    let start = (*skip_transient).min(MAX_ORBIT_STEPS - 1);
-    let end = (start + (*iterations).max(1)).clamp(start + 1, MAX_ORBIT_STEPS);
+    let max_steps = max_steps.max(1);
+    let start = (*skip_transient).min(max_steps - 1);
+    let end = (start + (*iterations).max(1)).clamp(start + 1, max_steps);
 
     ui.label(format!(
         "Orbit steps: {start}..{end} (skip {start}, iter {})",
@@ -293,11 +296,11 @@ fn orbit_range_slider(
     let track_w = track_right - track_left;
 
     let to_x = |v: usize| -> f32 {
-        track_left + (v as f32 / MAX_ORBIT_STEPS as f32) * track_w
+        track_left + (v as f32 / max_steps as f32) * track_w
     };
     let to_val = |px: f32| -> usize {
         let frac = ((px - track_left) / track_w).clamp(0.0, 1.0);
-        (frac * MAX_ORBIT_STEPS as f32).round() as usize
+        (frac * max_steps as f32).round() as usize
     };
 
     let x_start = to_x(start);
@@ -330,7 +333,7 @@ fn orbit_range_slider(
             (new_skip, new_iter) = apply_range_slider_value(
                 start,
                 end - start,
-                MAX_ORBIT_STEPS,
+                max_steps,
                 active == ActiveHandle::Start,
                 val,
             );

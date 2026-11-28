@@ -21,6 +21,8 @@ pub fn show_settings_window(
         .resizable(true)
         .default_width(340.0)
         .show(ctx, |ui| {
+            show_simulation_section(ui, state);
+            ui.separator();
             show_canvas_section(ui, state);
             ui.separator();
             show_palette_section(ui, state);
@@ -30,6 +32,28 @@ pub fn show_settings_window(
             ui.weak(format!("chaos-logistic v{}", crate::VERSION));
         });
     state.settings_open = open;
+}
+
+fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
+    CollapsingHeader::new("Simulation")
+        .default_open(true)
+        .show(ui, |ui| {
+            let changed = ui
+                .horizontal(|ui| {
+                    ui.label("Max iterations:");
+                    ui.add(
+                        egui::DragValue::new(&mut state.max_orbit_steps)
+                            .range(10..=10_000)
+                            .speed(10.0),
+                    )
+                    .changed()
+                })
+                .inner;
+            if changed {
+                state.clamp_orbit_steps();
+                state.dirty = true;
+            }
+        });
 }
 
 fn show_canvas_section(ui: &mut Ui, state: &mut AppState) {
