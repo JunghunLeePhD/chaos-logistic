@@ -1,40 +1,34 @@
 //! Horizontal top control panel widgets for the interactive GUI.
 
 use super::state::{AppState, FpsOption, GuiMode, PRESETS};
-use egui::{ComboBox, Slider, Ui};
+use egui::{Slider, Ui};
 
 /// Renders the horizontal top control panel.
 pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                ui.label("Visualization Mode");
-                let settings_resp = icon_button(
-                    ui,
-                    egui::vec2(22.0, 22.0),
-                    "Settings",
-                    |painter, rect, color| {
-                        let center = rect.center();
-                        let outer_r = 6.0_f32;
-                        let inner_r = 2.4_f32;
-                        for i in 0..8 {
-                            let angle = (i as f32) * std::f32::consts::FRAC_PI_4;
-                            let dir = egui::vec2(angle.cos(), angle.sin());
-                            painter.line_segment(
-                                [center + dir * 4.2, center + dir * (outer_r + 1.2)],
-                                egui::Stroke::new(1.8_f32, color),
-                            );
-                        }
-                        painter.circle_stroke(center, 4.4, egui::Stroke::new(1.6_f32, color));
-                        painter.circle_filled(center, inner_r * 0.5, color);
-                    },
-                );
-                if settings_resp.clicked() {
-                    state.settings_open = !state.settings_open;
+        let settings_resp = icon_button(
+            ui,
+            egui::vec2(24.0, 24.0),
+            "Settings",
+            |painter, rect, color| {
+                let center = rect.center();
+                let outer_r = 6.0_f32;
+                let inner_r = 2.4_f32;
+                for i in 0..8 {
+                    let angle = (i as f32) * std::f32::consts::FRAC_PI_4;
+                    let dir = egui::vec2(angle.cos(), angle.sin());
+                    painter.line_segment(
+                        [center + dir * 4.2, center + dir * (outer_r + 1.2)],
+                        egui::Stroke::new(1.8_f32, color),
+                    );
                 }
-            });
-            show_mode_selector(ui, state);
-        });
+                painter.circle_stroke(center, 4.4, egui::Stroke::new(1.6_f32, color));
+                painter.circle_filled(center, inner_r * 0.5, color);
+            },
+        );
+        if settings_resp.clicked() {
+            state.settings_open = !state.settings_open;
+        }
 
         ui.separator();
 
@@ -48,21 +42,6 @@ pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
             show_playback_section(ui, state);
         });
     });
-}
-
-fn show_mode_selector(ui: &mut Ui, state: &mut AppState) {
-    let mut selected = state.mode;
-    ComboBox::from_id_salt("mode_selector")
-        .selected_text(selected.label())
-        .width(210.0)
-        .show_ui(ui, |ui| {
-            for mode in GuiMode::ALL {
-                ui.selectable_value(&mut selected, mode, mode.label());
-            }
-        });
-    if selected != state.mode {
-        state.set_mode(selected);
-    }
 }
 
 fn show_params_and_presets_section(ui: &mut Ui, state: &mut AppState) {
