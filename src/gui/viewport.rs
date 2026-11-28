@@ -1,67 +1,151 @@
 //! Texture upload cache, aspect-preserving canvas display, and bottom status bar.
 
-use super::state::AppState;
-use crate::animation::render_frame;
-use crate::render::Canvas;
+use super::state::{AppState, GuiMode};
+use crate::animation::{render_frame, render_orbit_trace_pair, Mode};
+use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 
-/// Manages the offscreen [`Canvas`] and its GPU [`TextureHandle`].
+/// Manages the offscreen [`Canvas`] instances and their GPU [`TextureHandle`]s.
 #[derive(Default)]
 pub struct CanvasViewport {
-    texture: Option<TextureHandle>,
-    canvas: Option<Canvas>,
+    primary_texture: Option<TextureHandle>,
+    primary_canvas: Option<Canvas>,
+    strip_texture: Option<TextureHandle>,
+    strip_canvas: Option<Canvas>,
+}
+
+fn upload_texture(
+    ctx: &Context,
+    slot: &mut Option<TextureHandle>,
+    name: &str,
+    canvas: &Canvas,
+) {
+    let image = ColorImage::from_rgb([canvas.width(), canvas.height()], canvas.pixels());
+    match slot {
+        Some(tex) => tex.set(image, TextureOptions::NEAREST),
+        None => {
+            *slot = Some(ctx.load_texture(name, image, TextureOptions::NEAREST));
+        }
+    }
 }
 
 impl CanvasViewport {
     /// Re-renders the canvas and uploads the texture when `state.dirty` is set.
     pub fn ensure_updated(&mut self, ctx: &Context, state: &mut AppState) {
-        if !state.dirty && self.texture.is_some() {
+        if !state.dirty && self.primary_texture.is_some() {
             return;
         }
-        let canvas = render_frame(state.mode, &state.params, &state.palette, state.frame);
-        let image = ColorImage::from_rgb([canvas.width(), canvas.height()], canvas.pixels());
-        match &mut self.texture {
-            Some(tex) => tex.set(image, TextureOptions::NEAREST),
-            None => {
-                self.texture = Some(ctx.load_texture(
-                    "chaos_canvas",
-                    image,
-                    TextureOptions::NEAREST,
-                ));
+        match state.mode {
+            GuiMode::OrbitTrace => {
+                let (cobweb, strip) =
+                    render_orbit_trace_pair(&state.params, &state.palette, state.frame);
+                upload_texture(ctx, &mut self.primary_texture, "chaos_canvas", &cobweb);
+                upload_texture(ctx, &mut self.strip_texture, "chaos_strip_canvas", &strip);
+                self.primary_canvas = Some(cobweb);
+                self.strip_canvas = Some(strip);
+            }
+            GuiMode::BifurcationGrowth => {
+                let canvas = render_frame(
+                    Mode::BifurcationGrowth,
+                    &state.params,
+                    &state.palette,
+                    state.frame,
+                );
+                upload_texture(ctx, &mut self.primary_texture, "chaos_canvas", &canvas);
+                self.primary_canvas = Some(canvas);
+                self.strip_canvas = None;
             }
         }
-        self.canvas = Some(canvas);
         state.dirty = false;
     }
 
-    /// Returns the most recently rendered [`Canvas`].
+    /// Returns the most recently rendered primary [`Canvas`] (Cobweb or Bifurcation).
     #[must_use]
     pub fn canvas(&self) -> Option<&Canvas> {
-        self.canvas.as_ref()
+        self.primary_canvas.as_ref()
     }
 
-    /// Draws the cached texture centered inside `ui`, preserving aspect ratio.
-    pub fn show_canvas(&self, ui: &mut Ui) {
-        let Some(tex) = &self.texture else {
+    /// Returns the most recently rendered Orbit Strip [`Canvas`], if in `OrbitTrace` mode.
+    #[must_use]
+    pub fn strip_canvas(&self) -> Option<&Canvas> {
+        self.strip_canvas.as_ref()
+    }
+
+    /// Returns a composite snapshot [`Canvas`] suitable for saving as `.ppm`.
+    #[must_use]
+    pub fn snapshot_canvas(&self, mode: GuiMode, palette: &Palette) -> Option<Canvas> {
+        match mode {
+            GuiMode::OrbitTrace => match (&self.primary_canvas, &self.strip_canvas) {
+                (Some(top), Some(bottom)) => Some(Canvas::vstack(top, bottom, 4, palette.guide)),
+                (Some(top), None) => Some(top.clone()),
+                _ => None,
+            },
+            GuiMode::BifurcationGrowth => self.primary_canvas.clone(),
+        }
+    }
+
+    /// Draws the cached texture(s) centered inside `ui`, preserving aspect ratio.
+    pub fn show_canvas(&self, ui: &mut Ui, mode: GuiMode) {
+        let Some(primary_tex) = &self.primary_texture else {
             return;
         };
         let avail = ui.available_size();
-        let tex_size = tex.size_vec2();
-        if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
+        let primary_size = primary_tex.size_vec2();
+        if primary_size.x <= 0.0 || primary_size.y <= 0.0 {
             return;
         }
-        let scale = (avail.x / tex_size.x).min(avail.y / tex_size.y).max(0.01);
-        let draw_size = tex_size * scale;
 
-        ui.centered_and_justified(|ui| {
-            ui.add(Image::new((tex.id(), draw_size)));
-        });
+        match mode {
+            GuiMode::OrbitTrace => {
+                let Some(strip_tex) = &self.strip_texture else {
+                    let scale = (avail.x / primary_size.x)
+                        .min(avail.y / primary_size.y)
+                        .max(0.01);
+                    let draw_size = primary_size * scale;
+                    ui.centered_and_justified(|ui| {
+                        ui.add(Image::new((primary_tex.id(), draw_size)));
+                    });
+                    return;
+                };
+                let strip_size = strip_tex.size_vec2();
+                let gap = 8.0_f32;
+                let total_h = primary_size.y + strip_size.y;
+                let avail_h = (avail.y - gap).max(1.0);
+                let scale = (avail.x / primary_size.x.max(strip_size.x))
+                    .min(avail_h / total_h)
+                    .max(0.01);
+
+                let cobweb_draw = primary_size * scale;
+                let strip_draw = egui::vec2(cobweb_draw.x, strip_size.y * scale);
+                let block_h = cobweb_draw.y + gap + strip_draw.y;
+                let top_pad = ((avail.y - block_h) * 0.5).max(0.0);
+
+                ui.vertical_centered(|ui| {
+                    if top_pad > 0.0 {
+                        ui.add_space(top_pad);
+                    }
+                    ui.add(Image::new((primary_tex.id(), cobweb_draw)));
+                    ui.add_space(gap);
+                    ui.add(Image::new((strip_tex.id(), strip_draw)));
+                });
+            }
+            GuiMode::BifurcationGrowth => {
+                let scale = (avail.x / primary_size.x)
+                    .min(avail.y / primary_size.y)
+                    .max(0.01);
+                let draw_size = primary_size * scale;
+
+                ui.centered_and_justified(|ui| {
+                    ui.add(Image::new((primary_tex.id(), draw_size)));
+                });
+            }
+        }
     }
 }
 
 /// Renders the bottom status bar with live parameter and orbit readouts.
 pub fn show_status_bar(ui: &mut Ui, state: &AppState) {
-    let (r, x0) = state.params.effective_r_and_x0(state.mode, state.frame);
+    let (r, x0) = state.effective_r_and_x0();
     let max_f = state.max_frame();
     let tail = state.orbit_tail_summary();
 

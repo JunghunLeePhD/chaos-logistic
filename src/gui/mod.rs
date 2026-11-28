@@ -32,7 +32,10 @@ impl ChaosApp {
             .resizable(true)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    show_controls(ui, &mut self.state, self.viewport.canvas());
+                    let snapshot = self
+                        .viewport
+                        .snapshot_canvas(self.state.mode, &self.state.palette);
+                    show_controls(ui, &mut self.state, snapshot);
                 });
             });
 
@@ -41,7 +44,7 @@ impl ChaosApp {
         });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            self.viewport.show_canvas(ui);
+            self.viewport.show_canvas(ui, self.state.mode);
         });
     }
 }
@@ -71,7 +74,7 @@ pub fn launch() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::animation::Mode;
+    use crate::gui::state::GuiMode;
 
     #[test]
     fn headless_gui_renders_all_modes() {
@@ -83,15 +86,24 @@ mod tests {
         app.state.params.iterations = 10;
         app.state.params.total_frames = 5;
 
-        for mode in Mode::ALL {
+        for mode in GuiMode::ALL {
             app.state.set_mode(mode);
             let _ = ctx.run(egui::RawInput::default(), |ctx| {
                 app.render_ui(ctx);
             });
             let canvas = app.viewport.canvas().expect("canvas should be rendered");
-            let expected_h = if mode.is_strip() { 24 } else { 120 };
             assert_eq!(canvas.width(), 120);
-            assert_eq!(canvas.height(), expected_h);
+            assert_eq!(canvas.height(), 120);
+            if mode == GuiMode::OrbitTrace {
+                let strip = app
+                    .viewport
+                    .strip_canvas()
+                    .expect("strip canvas should be rendered in OrbitTrace mode");
+                assert_eq!(strip.width(), 120);
+                assert_eq!(strip.height(), 24);
+            } else {
+                assert!(app.viewport.strip_canvas().is_none());
+            }
             assert!(!app.state.dirty);
         }
     }

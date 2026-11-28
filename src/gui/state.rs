@@ -1,6 +1,9 @@
 //! Pure GUI state, presets, playback timing, and background export orchestration.
 
-use crate::animation::{export_mode_sequence, ffmpeg_command, Mode, ProgressFn, SceneParams};
+use crate::animation::{
+    export_combined_orbit_trace, export_mode_sequence, ffmpeg_command, Mode, ProgressFn,
+    SceneParams,
+};
 use crate::cli::{run_all_batches, BatchConfig};
 use crate::math::{make_logistic_map, orbit};
 use crate::render::{Canvas, Palette};
@@ -9,6 +12,49 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
+
+/// Visualization modes exposed in the interactive GUI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiMode {
+    OrbitTrace,
+    BifurcationGrowth,
+}
+
+impl GuiMode {
+    pub const ALL: [Self; 2] = [Self::OrbitTrace, Self::BifurcationGrowth];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::OrbitTrace => "Orbit Trace (Cobweb + Strip)",
+            Self::BifurcationGrowth => "Bifurcation Diagram & Growth",
+        }
+    }
+
+    #[must_use]
+    pub const fn default_folder(self) -> &'static str {
+        match self {
+            Self::OrbitTrace => "frames_orbit_trace",
+            Self::BifurcationGrowth => Mode::BifurcationGrowth.default_folder(),
+        }
+    }
+
+    #[must_use]
+    pub const fn default_mp4(self) -> &'static str {
+        match self {
+            Self::OrbitTrace => "orbit_trace.mp4",
+            Self::BifurcationGrowth => Mode::BifurcationGrowth.default_mp4(),
+        }
+    }
+
+    #[must_use]
+    pub const fn default_fps(self) -> u32 {
+        match self {
+            Self::OrbitTrace => 10,
+            Self::BifurcationGrowth => Mode::BifurcationGrowth.default_fps(),
+        }
+    }
+}
 
 /// Named dynamical regime preset.
 #[derive(Debug, Clone, Copy)]
@@ -44,7 +90,7 @@ pub enum ExportStatus {
 
 /// Complete state of the interactive Chaos Logistic GUI.
 pub struct AppState {
-    pub mode: Mode,
+    pub mode: GuiMode,
     pub params: SceneParams,
     pub palette: Palette,
     pub playing: bool,
@@ -60,7 +106,7 @@ pub struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            mode: Mode::CobwebTrace,
+            mode: GuiMode::OrbitTrace,
             params: SceneParams {
                 iterations: 100,
                 ..SceneParams::default()
@@ -80,7 +126,7 @@ impl Default for AppState {
 
 impl AppState {
     /// Switches visualization mode and clamps the active frame index.
-    pub fn set_mode(&mut self, mode: Mode) {
+    pub fn set_mode(&mut self, mode: GuiMode) {
         if self.mode != mode {
             self.mode = mode;
             self.playing = false;
@@ -100,7 +146,21 @@ impl AppState {
     /// Maximum valid frame index for the current mode.
     #[must_use]
     pub fn max_frame(&self) -> usize {
-        self.params.max_frame(self.mode)
+        match self.mode {
+            GuiMode::OrbitTrace => self.params.iterations.saturating_sub(1),
+            GuiMode::BifurcationGrowth => self.params.total_frames.saturating_sub(1),
+        }
+    }
+
+    /// Returns the active `(r, x0)` values for the current GUI mode and frame.
+    #[must_use]
+    pub fn effective_r_and_x0(&self) -> (f64, f64) {
+        match self.mode {
+            GuiMode::OrbitTrace => (self.params.r, self.params.x0),
+            GuiMode::BifurcationGrowth => self
+                .params
+                .effective_r_and_x0(Mode::BifurcationGrowth, self.frame),
+        }
     }
 
     /// Clamps `frame` into `0..=max_frame()`.
@@ -199,7 +259,7 @@ impl AppState {
             *guard = ExportStatus::Running {
                 label: mode.label().to_string(),
                 done: 0,
-                total: params.max_frame(mode) + 1,
+                total: self.max_frame() + 1,
             };
         }
 
@@ -215,7 +275,18 @@ impl AppState {
                     };
                 }
             });
-            let res = export_mode_sequence(mode, &params, &palette, &folder, Some(progress));
+            let res = match mode {
+                GuiMode::OrbitTrace => {
+                    export_combined_orbit_trace(&params, &palette, &folder, Some(progress))
+                }
+                GuiMode::BifurcationGrowth => export_mode_sequence(
+                    Mode::BifurcationGrowth,
+                    &params,
+                    &palette,
+                    &folder,
+                    Some(progress),
+                ),
+            };
             if let Ok(mut guard) = status.lock() {
                 *guard = match res {
                     Ok(()) => ExportStatus::Done {
@@ -280,7 +351,7 @@ impl AppState {
     /// Formats the last 3 orbit values for display in the status bar.
     #[must_use]
     pub fn orbit_tail_summary(&self) -> String {
-        let (r, x0) = self.params.effective_r_and_x0(self.mode, self.frame);
+        let (r, x0) = self.effective_r_and_x0();
         let map = make_logistic_map(r);
         let orb = orbit(&map, x0, self.params.iterations.min(200), self.params.skip_transient);
         let start = orb.len().saturating_sub(3);
@@ -300,7 +371,7 @@ mod tests {
         assert!((state.params.r - 3.2).abs() < 1e-12);
         assert!(state.dirty);
 
-        state.set_mode(Mode::CobwebParameterSweep);
+        state.set_mode(GuiMode::BifurcationGrowth);
         assert_eq!(state.frame, state.max_frame());
         state.frame = 0;
         state.step_frame(-1);

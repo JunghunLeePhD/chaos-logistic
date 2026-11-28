@@ -1,12 +1,11 @@
 //! Left control panel widgets for the interactive GUI.
 
-use super::state::{AppState, ExportStatus, PRESETS};
-use crate::animation::Mode;
+use super::state::{AppState, ExportStatus, GuiMode, PRESETS};
 use crate::render::{Canvas, Color, Palette};
 use egui::{CollapsingHeader, ComboBox, ProgressBar, Slider, Ui};
 
 /// Renders the left control panel.
-pub fn show_controls(ui: &mut Ui, state: &mut AppState, current_canvas: Option<&Canvas>) {
+pub fn show_controls(ui: &mut Ui, state: &mut AppState, snapshot_canvas: Option<Canvas>) {
     ui.horizontal(|ui| {
         ui.heading("Logistic Chaos");
         ui.weak(format!("v{}", crate::VERSION));
@@ -23,7 +22,7 @@ pub fn show_controls(ui: &mut Ui, state: &mut AppState, current_canvas: Option<&
     ui.add_space(6.0);
     show_palette_section(ui, state);
     ui.add_space(6.0);
-    show_export_section(ui, state, current_canvas);
+    show_export_section(ui, state, snapshot_canvas);
 }
 
 fn show_mode_section(ui: &mut Ui, state: &mut AppState) {
@@ -33,7 +32,7 @@ fn show_mode_section(ui: &mut Ui, state: &mut AppState) {
         .selected_text(selected.label())
         .width(240.0)
         .show_ui(ui, |ui| {
-            for mode in Mode::ALL {
+            for mode in GuiMode::ALL {
                 ui.selectable_value(&mut selected, mode, mode.label());
             }
         });
@@ -58,7 +57,7 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
     let mut changed = false;
 
     match state.mode {
-        Mode::CobwebTrace | Mode::StripTrace => {
+        GuiMode::OrbitTrace => {
             changed |= ui
                 .add(Slider::new(&mut state.params.r, 0.0..=4.0).text("r (growth)"))
                 .changed();
@@ -66,7 +65,7 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
                 .add(Slider::new(&mut state.params.x0, 0.0..=1.0).text("x0 (initial)"))
                 .changed();
         }
-        Mode::CobwebParameterSweep | Mode::StripParameterSweep | Mode::BifurcationGrowth => {
+        GuiMode::BifurcationGrowth => {
             changed |= ui
                 .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))
                 .changed();
@@ -75,17 +74,6 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
                 .changed();
             changed |= ui
                 .add(Slider::new(&mut state.params.x0, 0.0..=1.0).text("x0"))
-                .changed();
-        }
-        Mode::CobwebInitialSweep | Mode::StripInitialSweep => {
-            changed |= ui
-                .add(Slider::new(&mut state.params.r, 0.0..=4.0).text("r (fixed)"))
-                .changed();
-            changed |= ui
-                .add(Slider::new(&mut state.params.x_start, 0.0..=1.0).text("x0 start"))
-                .changed();
-            changed |= ui
-                .add(Slider::new(&mut state.params.x_end, 0.0..=1.0).text("x0 end"))
                 .changed();
         }
     }
@@ -97,7 +85,7 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
         .add(Slider::new(&mut state.params.skip_transient, 0..=1000).text("skip transient"))
         .changed();
 
-    if !matches!(state.mode, Mode::CobwebTrace | Mode::StripTrace) {
+    if state.mode == GuiMode::BifurcationGrowth {
         changed |= ui
             .add(Slider::new(&mut state.params.total_frames, 10..=2400).text("total frames"))
             .changed();
@@ -108,13 +96,16 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
         changed |= ui
             .add(egui::DragValue::new(&mut state.params.width).range(100..=1600).prefix("W "))
             .changed();
-        if state.mode.is_strip() {
+        changed |= ui
+            .add(egui::DragValue::new(&mut state.params.height).range(100..=1600).prefix("H "))
+            .changed();
+        if state.mode == GuiMode::OrbitTrace {
             changed |= ui
-                .add(egui::DragValue::new(&mut state.params.strip_height).range(20..=400).prefix("H "))
-                .changed();
-        } else {
-            changed |= ui
-                .add(egui::DragValue::new(&mut state.params.height).range(100..=1600).prefix("H "))
+                .add(
+                    egui::DragValue::new(&mut state.params.strip_height)
+                        .range(20..=400)
+                        .prefix("Strip "),
+                )
                 .changed();
         }
     });
@@ -201,7 +192,7 @@ fn show_palette_section(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
-fn show_export_section(ui: &mut Ui, state: &mut AppState, current_canvas: Option<&Canvas>) {
+fn show_export_section(ui: &mut Ui, state: &mut AppState, snapshot_canvas: Option<Canvas>) {
     CollapsingHeader::new("Export (.ppm)").default_open(false).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label("Dir:");
@@ -210,9 +201,9 @@ fn show_export_section(ui: &mut Ui, state: &mut AppState, current_canvas: Option
 
         let busy = state.is_exporting();
         ui.add_enabled_ui(!busy, |ui| {
-            if let Some(canvas) = current_canvas {
+            if let Some(canvas) = snapshot_canvas {
                 if ui.button("Save Current Frame (.ppm)").clicked() {
-                    state.save_snapshot_ppm(canvas);
+                    state.save_snapshot_ppm(&canvas);
                 }
             }
             if ui.button("Export Active Sequence").clicked() {

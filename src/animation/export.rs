@@ -89,6 +89,47 @@ fn export_cobweb_trace(
     Ok(())
 }
 
+/// Exports combined Cobweb (top) + Strip (bottom) frames into `output_dir`.
+pub fn export_combined_orbit_trace(
+    params: &SceneParams,
+    palette: &Palette,
+    output_dir: &Path,
+    progress: Option<ProgressFn>,
+) -> io::Result<()> {
+    fs::create_dir_all(output_dir)?;
+    let map = make_logistic_map(params.r);
+    let orb = orbit(&map, params.x0, params.iterations, params.skip_transient);
+
+    let mut cobweb = Canvas::new(params.width, params.height);
+    cobweb.fill(palette.background);
+    draw_diagonal(&mut cobweb, palette.guide);
+    draw_function(&mut cobweb, |x| map.eval(x), palette.curve);
+
+    let mut strip = Canvas::new(params.width, params.strip_height);
+    strip.fill(palette.background);
+    draw_baseline(&mut strip, (params.strip_height / 2) as i32, palette.guide);
+
+    let total = orb.len().saturating_sub(1);
+    if total > 0 {
+        draw_strip(&mut strip, &[orb[0]], 1, palette.orbit_start, palette.orbit_start);
+    }
+    for i in 0..total {
+        let segment = &orb[i..=i + 1];
+        let t = i as f64 / total.max(1) as f64;
+        let c = Color::lerp(palette.orbit_start, palette.orbit_end, t);
+        draw_cobweb(&mut cobweb, segment, 1, c, c);
+
+        let strip_t = (i + 1) as f64 / total.max(1) as f64;
+        let strip_c = Color::lerp(palette.orbit_start, palette.orbit_end, strip_t);
+        draw_strip(&mut strip, &[orb[i + 1]], 1, strip_c, strip_c);
+
+        let combined = Canvas::vstack(&cobweb, &strip, 4, palette.guide);
+        combined.save_ppm(frame_path(output_dir, i))?;
+        report_progress(progress.as_ref(), i + 1, total);
+    }
+    Ok(())
+}
+
 fn export_strip_trace(
     params: &SceneParams,
     palette: &Palette,
@@ -242,5 +283,17 @@ mod tests {
             }
             let _ = fs::remove_dir_all(&dir);
         }
+
+        let dir = temp_dir("combined_orbit_trace");
+        export_combined_orbit_trace(&params, &palette, &dir, None)
+            .expect("combined export should succeed");
+        for i in 0..3 {
+            let p = frame_path(&dir, i);
+            assert!(p.exists());
+            let bytes = fs::read(&p).expect("should read ppm");
+            let header = format!("P6\n{} {}\n255\n", params.width, params.height + 4 + params.strip_height);
+            assert!(bytes.starts_with(header.as_bytes()));
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 }
