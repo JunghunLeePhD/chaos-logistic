@@ -66,7 +66,7 @@ impl Default for Palette {
             background: Color::BLACK,
             guide: Color::GRAY,
             curve: Color::WHITE,
-            orbit_start: Color::new(50, 110, 220),
+            orbit_start: Color::new(0, 220, 255),
             orbit_end: Color::new(255, 180, 40),
         }
     }
@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(p.background, Color::BLACK);
         assert_eq!(p.guide, Color::GRAY);
         assert_eq!(p.curve, Color::WHITE);
-        assert_eq!(p.orbit_start, Color::new(50, 110, 220));
+        assert_eq!(p.orbit_start, Color::new(0, 220, 255));
         assert_eq!(p.orbit_end, Color::new(255, 180, 40));
     }
 }
