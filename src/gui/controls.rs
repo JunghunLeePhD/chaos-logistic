@@ -8,25 +8,24 @@ pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
-                ui.heading("Logistic Chaos");
-                ui.weak(format!("v{}", crate::VERSION));
+                ui.label("Visualization Mode");
                 let settings_resp = icon_button(
                     ui,
-                    egui::vec2(24.0, 24.0),
+                    egui::vec2(22.0, 22.0),
                     "Settings",
                     |painter, rect, color| {
                         let center = rect.center();
-                        let outer_r = 6.5_f32;
-                        let inner_r = 2.6_f32;
+                        let outer_r = 6.0_f32;
+                        let inner_r = 2.4_f32;
                         for i in 0..8 {
                             let angle = (i as f32) * std::f32::consts::FRAC_PI_4;
                             let dir = egui::vec2(angle.cos(), angle.sin());
                             painter.line_segment(
-                                [center + dir * 4.5, center + dir * (outer_r + 1.5)],
-                                egui::Stroke::new(2.0_f32, color),
+                                [center + dir * 4.2, center + dir * (outer_r + 1.2)],
+                                egui::Stroke::new(1.8_f32, color),
                             );
                         }
-                        painter.circle_stroke(center, 4.8, egui::Stroke::new(1.8_f32, color));
+                        painter.circle_stroke(center, 4.4, egui::Stroke::new(1.6_f32, color));
                         painter.circle_filled(center, inner_r * 0.5, color);
                     },
                 );
@@ -34,8 +33,7 @@ pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
                     state.settings_open = !state.settings_open;
                 }
             });
-            ui.add_space(4.0);
-            show_mode_section(ui, state);
+            show_mode_selector(ui, state);
         });
 
         ui.separator();
@@ -52,8 +50,7 @@ pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
-fn show_mode_section(ui: &mut Ui, state: &mut AppState) {
-    ui.label("Visualization Mode");
+fn show_mode_selector(ui: &mut Ui, state: &mut AppState) {
     let mut selected = state.mode;
     ComboBox::from_id_salt("mode_selector")
         .selected_text(selected.label())
