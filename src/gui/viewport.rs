@@ -147,6 +147,30 @@ pub fn bifurcation_r_from_cursor(
     r_start + t * (r_end - r_start)
 }
 
+/// Returns `true` if `cursor_y` is within the grab radius of the horizontal `r` line on `rect`.
+#[must_use]
+pub fn is_near_bifurcation_r(
+    cursor_y: f32,
+    rect: egui::Rect,
+    r: f64,
+    r_start: f64,
+    r_end: f64,
+) -> bool {
+    let r_span = r_end - r_start;
+    if r_span.abs() <= 1e-9 {
+        return false;
+    }
+    let t = ((r - r_start) / r_span).clamp(0.0, 1.0) as f32;
+    let r_py = rect.bottom() - t * rect.height();
+    (cursor_y - r_py).abs() <= 12.0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BifDragMode {
+    InitialPoint,
+    ParameterR,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct BifurcationCacheKey {
     width: usize,
@@ -359,28 +383,138 @@ impl CanvasViewport {
                                 Image::new((bif_tex.id(), bif_draw))
                                     .sense(egui::Sense::click_and_drag()),
                             );
-                            if bif_resp.hovered() || bif_resp.dragged() {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                            let bif_drag_id = bif_resp.id.with("bif_drag_mode");
+                            let near_x0_bif = bif_resp.hover_pos().is_some_and(|pos| {
+                                is_near_initial_point(pos.x, bif_resp.rect, state.params.x0)
+                            });
+
+                            if bif_resp.drag_started() {
+                                let mode = bif_resp
+                                    .interact_pointer_pos()
+                                    .map_or(BifDragMode::ParameterR, |pos| {
+                                        let near_x = is_near_initial_point(
+                                            pos.x,
+                                            bif_resp.rect,
+                                            state.params.x0,
+                                        );
+                                        let near_r = is_near_bifurcation_r(
+                                            pos.y,
+                                            bif_resp.rect,
+                                            state.params.r,
+                                            state.params.r_start,
+                                            state.params.r_end,
+                                        );
+                                        if near_x && !near_r {
+                                            BifDragMode::InitialPoint
+                                        } else if near_x && near_r {
+                                            let x0_px = bif_resp.rect.left()
+                                                + (state.params.x0.clamp(0.0, 1.0) as f32)
+                                                    * bif_resp.rect.width();
+                                            let r_span = state.params.r_end - state.params.r_start;
+                                            let t = ((state.params.r - state.params.r_start)
+                                                / r_span.max(1e-9))
+                                            .clamp(0.0, 1.0)
+                                                as f32;
+                                            let r_py = bif_resp.rect.bottom()
+                                                - t * bif_resp.rect.height();
+                                            if (pos.x - x0_px).abs() <= (pos.y - r_py).abs() {
+                                                BifDragMode::InitialPoint
+                                            } else {
+                                                BifDragMode::ParameterR
+                                            }
+                                        } else {
+                                            BifDragMode::ParameterR
+                                        }
+                                    });
+                                ui.data_mut(|d| d.insert_temp(bif_drag_id, mode));
                             }
-                            if bif_resp.clicked() || bif_resp.dragged() {
+
+                            let active_bif_mode = ui
+                                .data(|d| d.get_temp::<BifDragMode>(bif_drag_id))
+                                .unwrap_or(if near_x0_bif {
+                                    BifDragMode::InitialPoint
+                                } else {
+                                    BifDragMode::ParameterR
+                                });
+
+                            if bif_resp.hovered() || bif_resp.dragged() {
+                                let icon = match active_bif_mode {
+                                    BifDragMode::InitialPoint => egui::CursorIcon::ResizeHorizontal,
+                                    BifDragMode::ParameterR => egui::CursorIcon::ResizeVertical,
+                                };
+                                ui.ctx().set_cursor_icon(icon);
+                            }
+
+                            if bif_resp.dragged() {
                                 if let Some(pos) = bif_resp.interact_pointer_pos() {
-                                    let r = bifurcation_r_from_cursor(
-                                        pos.y,
-                                        bif_resp.rect,
-                                        state.params.r_start,
-                                        state.params.r_end,
-                                    );
-                                    state.set_r_from_cursor(r);
+                                    match active_bif_mode {
+                                        BifDragMode::InitialPoint => {
+                                            let x0 = cobweb_x_from_cursor(pos.x, bif_resp.rect);
+                                            state.set_x0_from_cursor(x0);
+                                        }
+                                        BifDragMode::ParameterR => {
+                                            let r = bifurcation_r_from_cursor(
+                                                pos.y,
+                                                bif_resp.rect,
+                                                state.params.r_start,
+                                                state.params.r_end,
+                                            );
+                                            state.set_r_from_cursor(r);
+                                        }
+                                    }
+                                }
+                            } else if bif_resp.clicked() {
+                                if let Some(pos) = bif_resp.interact_pointer_pos() {
+                                    if is_near_initial_point(pos.x, bif_resp.rect, state.params.x0)
+                                    {
+                                        let x0 = cobweb_x_from_cursor(pos.x, bif_resp.rect);
+                                        state.set_x0_from_cursor(x0);
+                                    } else {
+                                        let r = bifurcation_r_from_cursor(
+                                            pos.y,
+                                            bif_resp.rect,
+                                            state.params.r_start,
+                                            state.params.r_end,
+                                        );
+                                        state.set_r_from_cursor(r);
+                                    }
                                 }
                             }
+
+                            if bif_resp.drag_stopped() {
+                                ui.data_mut(|d| d.remove::<BifDragMode>(bif_drag_id));
+                            }
+
+                            let x0_clamped = state.params.x0.clamp(0.0, 1.0) as f32;
+                            let x0_px =
+                                bif_resp.rect.left() + x0_clamped * bif_resp.rect.width();
+                            let x0_active = (bif_resp.hovered() || bif_resp.dragged())
+                                && active_bif_mode == BifDragMode::InitialPoint;
+                            ui.painter().line_segment(
+                                [
+                                    egui::pos2(x0_px, bif_resp.rect.top()),
+                                    egui::pos2(x0_px, bif_resp.rect.bottom()),
+                                ],
+                                egui::Stroke::new(
+                                    if x0_active { 1.5_f32 } else { 1.0_f32 },
+                                    egui::Color32::from_rgba_unmultiplied(
+                                        0,
+                                        220,
+                                        255,
+                                        if x0_active { 220 } else { 130 },
+                                    ),
+                                ),
+                            );
+
                             let r_span = state.params.r_end - state.params.r_start;
                             if r_span.abs() > 1e-9 {
                                 let t = ((state.params.r - state.params.r_start) / r_span)
                                     .clamp(0.0, 1.0) as f32;
                                 let y = bif_resp.rect.bottom() - t * bif_resp.rect.height();
-                                let active = bif_resp.hovered() || bif_resp.dragged();
-                                let stroke_w = if active { 1.5_f32 } else { 1.0_f32 };
-                                let alpha = if active { 210 } else { 130 };
+                                let r_active = (bif_resp.hovered() || bif_resp.dragged())
+                                    && active_bif_mode == BifDragMode::ParameterR;
+                                let stroke_w = if r_active { 1.5_f32 } else { 1.0_f32 };
+                                let alpha = if r_active { 210 } else { 130 };
                                 ui.painter().line_segment(
                                     [
                                         egui::pos2(bif_resp.rect.left(), y),

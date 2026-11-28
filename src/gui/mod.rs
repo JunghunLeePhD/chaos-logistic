@@ -73,7 +73,10 @@ pub fn launch() -> eframe::Result<()> {
 mod tests {
     use super::*;
     use crate::gui::state::GuiMode;
-    use crate::gui::viewport::{bifurcation_r_from_cursor, cobweb_x_from_cursor, is_near_initial_point};
+    use crate::gui::viewport::{
+        bifurcation_r_from_cursor, cobweb_x_from_cursor, is_near_bifurcation_r,
+        is_near_initial_point,
+    };
 
     #[test]
     fn headless_gui_renders_all_modes() {
@@ -161,6 +164,8 @@ mod tests {
         assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);
         assert!((bifurcation_r_from_cursor(250.0, rect, 1.0, 4.0) - 2.5).abs() < 1e-6);
         assert!((bifurcation_r_from_cursor(100.0, rect, 1.0, 4.0) - 4.0).abs() < 1e-6);
+        assert!(is_near_bifurcation_r(250.0, rect, 2.5, 1.0, 4.0));
+        assert!(!is_near_bifurcation_r(200.0, rect, 2.5, 1.0, 4.0));
 
         let mut state = AppState::default();
         state.set_r_from_cursor(3.25);
