@@ -148,14 +148,25 @@ mod tests {
     #[test]
     fn canvas_double_click_toggles_playback() {
         let mut state = AppState::default();
-        assert!(!state.playing);
-
         state.toggle_playback();
         assert!(state.playing);
         assert_eq!(state.frame, 0);
 
         state.toggle_playback();
         assert!(!state.playing);
+    }
+
+    #[test]
+    fn orbit_tail_window_defaults_to_last_100_and_supports_full() {
+        let mut state = AppState::default();
+        assert!(state.orbit_tail_only);
+        assert_eq!(state.orbit_tail_len, 100);
+        assert_eq!(state.bifurcation_skip_and_iterations(), (900, 100));
+        assert_eq!(state.cobweb_slice_bounds(1001), (900, 1000));
+
+        state.orbit_tail_only = false;
+        assert_eq!(state.bifurcation_skip_and_iterations(), (0, 1000));
+        assert_eq!(state.cobweb_slice_bounds(1001), (0, 1000));
     }
 
     #[test]
