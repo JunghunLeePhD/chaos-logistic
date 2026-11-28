@@ -106,25 +106,6 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
             .changed();
     }
 
-    ui.horizontal(|ui| {
-        ui.label("Canvas:");
-        changed |= ui
-            .add(egui::DragValue::new(&mut state.params.width).range(100..=1600).prefix("W "))
-            .changed();
-        changed |= ui
-            .add(egui::DragValue::new(&mut state.params.height).range(100..=1600).prefix("H "))
-            .changed();
-        if state.mode == GuiMode::OrbitTrace {
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut state.params.strip_height)
-                        .range(20..=400)
-                        .prefix("Strip "),
-                )
-                .changed();
-        }
-    });
-
     if changed {
         state.clamp_frame();
         state.dirty = true;

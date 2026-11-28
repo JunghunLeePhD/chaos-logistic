@@ -1,6 +1,6 @@
 //! Dedicated Settings window containing Colors and PPM Export controls.
 
-use super::state::{AppState, ExportStatus};
+use super::state::{AppState, ExportStatus, GuiMode};
 use super::viewport::CanvasViewport;
 use crate::render::{Color, Palette};
 use egui::{CollapsingHeader, ProgressBar, Ui};
@@ -21,6 +21,8 @@ pub fn show_settings_window(
         .resizable(true)
         .default_width(340.0)
         .show(ctx, |ui| {
+            show_canvas_section(ui, state);
+            ui.separator();
             show_palette_section(ui, state);
             ui.separator();
             show_export_section(ui, state, viewport);
@@ -28,6 +30,42 @@ pub fn show_settings_window(
             ui.weak(format!("chaos-logistic v{}", crate::VERSION));
         });
     state.settings_open = open;
+}
+
+fn show_canvas_section(ui: &mut Ui, state: &mut AppState) {
+    CollapsingHeader::new("Canvas")
+        .default_open(true)
+        .show(ui, |ui| {
+            let mut changed = false;
+            ui.horizontal(|ui| {
+                changed |= ui
+                    .add(
+                        egui::DragValue::new(&mut state.params.width)
+                            .range(100..=1600)
+                            .prefix("W "),
+                    )
+                    .changed();
+                changed |= ui
+                    .add(
+                        egui::DragValue::new(&mut state.params.height)
+                            .range(100..=1600)
+                            .prefix("H "),
+                    )
+                    .changed();
+                if state.mode == GuiMode::OrbitTrace {
+                    changed |= ui
+                        .add(
+                            egui::DragValue::new(&mut state.params.strip_height)
+                                .range(20..=400)
+                                .prefix("Strip "),
+                        )
+                        .changed();
+                }
+            });
+            if changed {
+                state.dirty = true;
+            }
+        });
 }
 
 fn color_picker(ui: &mut Ui, label: &str, color: &mut Color) -> bool {
