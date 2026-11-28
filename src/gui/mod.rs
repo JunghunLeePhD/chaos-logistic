@@ -100,8 +100,15 @@ mod tests {
                     .expect("strip canvas should be rendered in OrbitTrace mode");
                 assert_eq!(strip.width(), 120);
                 assert_eq!(strip.height(), 24);
+                let bif = app
+                    .viewport
+                    .bifurcation_canvas()
+                    .expect("bifurcation canvas should be rendered in OrbitTrace mode");
+                assert_eq!(bif.width(), 120);
+                assert_eq!(bif.height(), 120);
             } else {
                 assert!(app.viewport.strip_canvas().is_none());
+                assert!(app.viewport.bifurcation_canvas().is_none());
             }
             assert!(!app.state.dirty);
         }

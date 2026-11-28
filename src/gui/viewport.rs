@@ -1,7 +1,9 @@
 //! Texture upload cache, aspect-preserving canvas display, and bottom status bar.
 
 use super::state::{AppState, GuiMode};
+use crate::animation::scene::render_bifurcation;
 use crate::animation::{render_frame, render_orbit_trace_pair, Mode};
+use crate::math::make_logistic_map;
 use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 
@@ -78,6 +80,33 @@ pub fn cobweb_x_from_cursor(cursor_x: f32, rect: egui::Rect) -> f64 {
     f64::from((cursor_x - rect.left()) / width).clamp(0.0, 1.0)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BifurcationCacheKey {
+    width: usize,
+    height: usize,
+    x0_bits: u64,
+    r_start_bits: u64,
+    r_end_bits: u64,
+    iterations: usize,
+    skip_transient: usize,
+    palette: Palette,
+}
+
+impl BifurcationCacheKey {
+    fn from_state(state: &AppState) -> Self {
+        Self {
+            width: state.params.width,
+            height: state.params.height,
+            x0_bits: state.params.x0.to_bits(),
+            r_start_bits: state.params.r_start.to_bits(),
+            r_end_bits: state.params.r_end.to_bits(),
+            iterations: state.params.iterations,
+            skip_transient: state.params.skip_transient,
+            palette: state.palette,
+        }
+    }
+}
+
 /// Manages the offscreen [`Canvas`] instances and their GPU [`TextureHandle`]s.
 #[derive(Default)]
 pub struct CanvasViewport {
@@ -85,6 +114,9 @@ pub struct CanvasViewport {
     primary_canvas: Option<Canvas>,
     strip_texture: Option<TextureHandle>,
     strip_canvas: Option<Canvas>,
+    bifurcation_texture: Option<TextureHandle>,
+    bifurcation_canvas: Option<Canvas>,
+    bifurcation_key: Option<BifurcationCacheKey>,
 }
 
 fn upload_texture(
@@ -116,6 +148,25 @@ impl CanvasViewport {
                 upload_texture(ctx, &mut self.strip_texture, "chaos_strip_canvas", &strip);
                 self.primary_canvas = Some(cobweb);
                 self.strip_canvas = Some(strip);
+
+                let bif_key = BifurcationCacheKey::from_state(state);
+                if self.bifurcation_key.as_ref() != Some(&bif_key) || self.bifurcation_texture.is_none() {
+                    let bif = render_bifurcation(
+                        state.params.width,
+                        state.params.height,
+                        make_logistic_map,
+                        state.params.x0,
+                        state.params.r_start,
+                        state.params.r_end,
+                        state.params.height,
+                        state.params.iterations,
+                        state.params.skip_transient,
+                        &state.palette,
+                    );
+                    upload_texture(ctx, &mut self.bifurcation_texture, "chaos_bifurcation_canvas", &bif);
+                    self.bifurcation_canvas = Some(bif);
+                    self.bifurcation_key = Some(bif_key);
+                }
             }
             GuiMode::BifurcationGrowth => {
                 let canvas = render_frame(
@@ -127,6 +178,8 @@ impl CanvasViewport {
                 upload_texture(ctx, &mut self.primary_texture, "chaos_canvas", &canvas);
                 self.primary_canvas = Some(canvas);
                 self.strip_canvas = None;
+                self.bifurcation_canvas = None;
+                self.bifurcation_key = None;
             }
         }
         state.dirty = false;
@@ -142,6 +195,12 @@ impl CanvasViewport {
     #[must_use]
     pub fn strip_canvas(&self) -> Option<&Canvas> {
         self.strip_canvas.as_ref()
+    }
+
+    /// Returns the right-side Bifurcation [`Canvas`] rendered in `OrbitTrace` mode.
+    #[must_use]
+    pub fn bifurcation_canvas(&self) -> Option<&Canvas> {
+        self.bifurcation_canvas.as_ref()
     }
 
     /// Returns a composite snapshot [`Canvas`] suitable for saving as `.ppm`.
@@ -185,57 +244,98 @@ impl CanvasViewport {
                     return;
                 };
                 let strip_size = strip_tex.size_vec2();
-                let gap = 8.0_f32;
-                let total_h = primary_size.y + strip_size.y;
-                let avail_h = (avail.y - gap).max(1.0);
-                let scale = (avail.x / primary_size.x.max(strip_size.x))
-                    .min(avail_h / total_h)
-                    .max(0.01);
+                let bif_size = self
+                    .bifurcation_texture
+                    .as_ref()
+                    .map_or(egui::Vec2::ZERO, |t| t.size_vec2());
+                let h_gap = if self.bifurcation_texture.is_some() { 12.0_f32 } else { 0.0_f32 };
+                let v_gap = 8.0_f32;
+                let total_w = primary_size.x.max(strip_size.x) + bif_size.x;
+                let total_h = (primary_size.y + strip_size.y).max(bif_size.y);
+                let avail_w = (avail.x - h_gap).max(1.0);
+                let avail_h = (avail.y - v_gap).max(1.0);
+                let scale = (avail_w / total_w).min(avail_h / total_h).max(0.01);
 
                 let cobweb_draw = primary_size * scale;
                 let strip_draw = egui::vec2(cobweb_draw.x, strip_size.y * scale);
-                let block_h = cobweb_draw.y + gap + strip_draw.y;
-                let top_pad = ((avail.y - block_h) * 0.5).max(0.0);
+                let bif_draw = bif_size * scale;
 
-                ui.vertical_centered(|ui| {
-                    if top_pad > 0.0 {
-                        ui.add_space(top_pad);
+                let left_h = cobweb_draw.y + v_gap + strip_draw.y;
+                let block_w = cobweb_draw.x + h_gap + bif_draw.x;
+                let left_pad = ((avail.x - block_w) * 0.5).max(0.0);
+                let left_top_pad = ((avail.y - left_h) * 0.5).max(0.0);
+                let right_top_pad = ((avail.y - bif_draw.y) * 0.5).max(0.0);
+
+                ui.horizontal(|ui| {
+                    if left_pad > 0.0 {
+                        ui.add_space(left_pad);
                     }
-                    let cobweb_resp = ui.add(
-                        Image::new((primary_tex.id(), cobweb_draw))
-                            .sense(egui::Sense::click_and_drag()),
-                    );
-                    if !state.x0_locked {
-                        let hover_pos = cobweb_resp
-                            .hover_pos()
-                            .filter(|_| cobweb_resp.hovered() && !cobweb_resp.is_pointer_button_down_on());
-                        let click_pos = cobweb_resp
-                            .interact_pointer_pos()
-                            .filter(|_| cobweb_resp.clicked());
-                        if let Some(pos) = hover_pos.or(click_pos) {
-                            let x0 = cobweb_x_from_cursor(pos.x, cobweb_resp.rect);
-                            state.set_x0_from_cursor(x0);
-                            let line_x = cobweb_resp.rect.left()
-                                + (x0 as f32) * cobweb_resp.rect.width();
-                            ui.painter().line_segment(
-                                [
-                                    egui::pos2(line_x, cobweb_resp.rect.top()),
-                                    egui::pos2(line_x, cobweb_resp.rect.bottom()),
-                                ],
-                                egui::Stroke::new(
-                                    1.0_f32,
-                                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 96),
-                                ),
-                            );
+                    ui.vertical(|ui| {
+                        if left_top_pad > 0.0 {
+                            ui.add_space(left_top_pad);
                         }
+                        let cobweb_resp = ui.add(
+                            Image::new((primary_tex.id(), cobweb_draw))
+                                .sense(egui::Sense::click_and_drag()),
+                        );
+                        if !state.x0_locked {
+                            let hover_pos = cobweb_resp.hover_pos().filter(|_| {
+                                cobweb_resp.hovered() && !cobweb_resp.is_pointer_button_down_on()
+                            });
+                            let click_pos = cobweb_resp
+                                .interact_pointer_pos()
+                                .filter(|_| cobweb_resp.clicked());
+                            if let Some(pos) = hover_pos.or(click_pos) {
+                                let x0 = cobweb_x_from_cursor(pos.x, cobweb_resp.rect);
+                                state.set_x0_from_cursor(x0);
+                                let line_x = cobweb_resp.rect.left()
+                                    + (x0 as f32) * cobweb_resp.rect.width();
+                                ui.painter().line_segment(
+                                    [
+                                        egui::pos2(line_x, cobweb_resp.rect.top()),
+                                        egui::pos2(line_x, cobweb_resp.rect.bottom()),
+                                    ],
+                                    egui::Stroke::new(
+                                        1.0_f32,
+                                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 96),
+                                    ),
+                                );
+                            }
+                        }
+                        handle_canvas_interaction(ui, &cobweb_resp, state);
+                        ui.add_space(v_gap);
+                        let strip_resp = ui.add(
+                            Image::new((strip_tex.id(), strip_draw))
+                                .sense(egui::Sense::click_and_drag()),
+                        );
+                        handle_canvas_interaction(ui, &strip_resp, state);
+                    });
+
+                    if let Some(bif_tex) = &self.bifurcation_texture {
+                        ui.add_space(h_gap);
+                        ui.vertical(|ui| {
+                            if right_top_pad > 0.0 {
+                                ui.add_space(right_top_pad);
+                            }
+                            let bif_resp = ui.add(Image::new((bif_tex.id(), bif_draw)));
+                            let r_span = state.params.r_end - state.params.r_start;
+                            if r_span.abs() > 1e-9 {
+                                let t = ((state.params.r - state.params.r_start) / r_span)
+                                    .clamp(0.0, 1.0) as f32;
+                                let y = bif_resp.rect.bottom() - t * bif_resp.rect.height();
+                                ui.painter().line_segment(
+                                    [
+                                        egui::pos2(bif_resp.rect.left(), y),
+                                        egui::pos2(bif_resp.rect.right(), y),
+                                    ],
+                                    egui::Stroke::new(
+                                        1.0_f32,
+                                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 110),
+                                    ),
+                                );
+                            }
+                        });
                     }
-                    handle_canvas_interaction(ui, &cobweb_resp, state);
-                    ui.add_space(gap);
-                    let strip_resp = ui.add(
-                        Image::new((strip_tex.id(), strip_draw))
-                            .sense(egui::Sense::click_and_drag()),
-                    );
-                    handle_canvas_interaction(ui, &strip_resp, state);
                 });
             }
             GuiMode::BifurcationGrowth => {
