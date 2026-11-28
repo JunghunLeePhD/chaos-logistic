@@ -37,6 +37,7 @@ impl Default for BatchConfig {
 pub enum Command {
     Gui,
     Batch(BatchConfig),
+    Version,
     Help,
 }
 
@@ -51,6 +52,7 @@ pub const fn usage() -> &'static str {
        --output <DIR>       Output directory for batch exports (default: output)\n\
        --frames <N>         Number of frames for sweep/growth sequences (default: 1200)\n\
        --iterations <N>     Iterations for sweep/growth sequences (default: 300)\n\
+       -V, --version        Show application version\n\
        -h, --help           Show this help message\n\n\
      With no arguments, launches the interactive GUI (when built with the `gui` feature)."
 }
@@ -67,6 +69,7 @@ where
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
+            "-V" | "--version" => return Ok(Command::Version),
             "--batch" | "--all" => batch = true,
             "--output" => {
                 let val = iter
@@ -235,6 +238,14 @@ mod tests {
         assert!(matches!(
             parse_args(["--help".to_string()]),
             Ok(Command::Help)
+        ));
+        assert!(matches!(
+            parse_args(["--version".to_string()]),
+            Ok(Command::Version)
+        ));
+        assert!(matches!(
+            parse_args(["-V".to_string()]),
+            Ok(Command::Version)
         ));
 
         let cmd = parse_args(

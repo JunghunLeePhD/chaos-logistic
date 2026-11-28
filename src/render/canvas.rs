@@ -135,6 +135,32 @@ impl Canvas {
         writer.write_all(&self.pixels)?;
         writer.flush()
     }
+
+    /// Vertically stacks `top` above `bottom` separated by a `gap`-pixel band filled with `gap_color`.
+    #[must_use]
+    pub fn vstack(top: &Self, bottom: &Self, gap: usize, gap_color: Color) -> Self {
+        let width = top.width.max(bottom.width);
+        let height = top.height + gap + bottom.height;
+        let mut out = Self::new(width, height);
+        out.fill(gap_color);
+
+        for y in 0..top.height {
+            let src_start = y * top.width * 3;
+            let dst_start = y * width * 3;
+            out.pixels[dst_start..dst_start + top.width * 3]
+                .copy_from_slice(&top.pixels[src_start..src_start + top.width * 3]);
+        }
+
+        let bottom_y_offset = top.height + gap;
+        for y in 0..bottom.height {
+            let src_start = y * bottom.width * 3;
+            let dst_start = (bottom_y_offset + y) * width * 3;
+            out.pixels[dst_start..dst_start + bottom.width * 3]
+                .copy_from_slice(&bottom.pixels[src_start..src_start + bottom.width * 3]);
+        }
+
+        out
+    }
 }
 
 #[cfg(test)]
@@ -171,6 +197,22 @@ mod tests {
         let header = b"P6\n16 16\n255\n";
         assert!(bytes.starts_with(header));
         assert_eq!(bytes.len(), header.len() + 16 * 16 * 3);
+    }
+
+    #[test]
+    fn vstack_combines_canvases_with_gap() {
+        let mut top = Canvas::new(4, 2);
+        top.fill(Color::WHITE);
+        let mut bottom = Canvas::new(4, 3);
+        bottom.fill(Color::BLUE);
+
+        let stacked = Canvas::vstack(&top, &bottom, 2, Color::GRAY);
+        assert_eq!(stacked.width(), 4);
+        assert_eq!(stacked.height(), 7);
+        assert_eq!(stacked.get_pixel(0, 0), Some(Color::WHITE));
+        assert_eq!(stacked.get_pixel(0, 2), Some(Color::GRAY));
+        assert_eq!(stacked.get_pixel(0, 4), Some(Color::BLUE));
+        assert_eq!(stacked.get_pixel(3, 6), Some(Color::BLUE));
     }
 }
 

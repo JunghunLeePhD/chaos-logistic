@@ -177,6 +177,42 @@ pub fn render_cobweb<M: DynamicalMap + ?Sized>(
     canvas
 }
 
+/// Renders both the Cobweb (top) and Strip (bottom) trace canvases for a single frame.
+#[must_use]
+pub fn render_orbit_trace_pair(
+    params: &SceneParams,
+    palette: &Palette,
+    frame: usize,
+) -> (Canvas, Canvas) {
+    let map = make_logistic_map(params.r);
+    let orb = orbit(&map, params.x0, params.iterations, params.skip_transient);
+
+    let mut cobweb = Canvas::new(params.width, params.height);
+    cobweb.fill(palette.background);
+    draw_diagonal(&mut cobweb, palette.guide);
+    draw_function(&mut cobweb, |x| map.eval(x), palette.curve);
+    draw_cobweb(
+        &mut cobweb,
+        &orb,
+        frame + 1,
+        palette.orbit_start,
+        palette.orbit_end,
+    );
+
+    let mut strip = Canvas::new(params.width, params.strip_height);
+    strip.fill(palette.background);
+    draw_baseline(&mut strip, (params.strip_height / 2) as i32, palette.guide);
+    draw_strip(
+        &mut strip,
+        &orb,
+        (frame + 2).min(orb.len()),
+        palette.orbit_start,
+        palette.orbit_end,
+    );
+
+    (cobweb, strip)
+}
+
 /// Renders a single orbit strip frame with `count` points.
 #[must_use]
 pub fn render_strip<M: DynamicalMap + ?Sized>(
@@ -328,5 +364,21 @@ mod tests {
             assert_eq!(canvas.height(), expected_h);
             assert_eq!(canvas.pixels().len(), 48 * expected_h * 3);
         }
+    }
+
+    #[test]
+    fn render_orbit_trace_pair_returns_expected_dimensions() {
+        let params = SceneParams {
+            width: 64,
+            height: 64,
+            strip_height: 20,
+            iterations: 10,
+            ..SceneParams::default()
+        };
+        let (cobweb, strip) = render_orbit_trace_pair(&params, &Palette::default(), 3);
+        assert_eq!(cobweb.width(), 64);
+        assert_eq!(cobweb.height(), 64);
+        assert_eq!(strip.width(), 64);
+        assert_eq!(strip.height(), 20);
     }
 }

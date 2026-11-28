@@ -66,8 +66,8 @@ impl Default for Palette {
             background: Color::BLACK,
             guide: Color::GRAY,
             curve: Color::WHITE,
-            orbit_start: Color::BLUE,
-            orbit_end: Color::GOLD,
+            orbit_start: Color::new(0, 220, 255),
+            orbit_end: Color::new(255, 180, 40),
         }
     }
 }
@@ -88,12 +88,12 @@ mod tests {
     }
 
     #[test]
-    fn palette_default_matches_original_colors() {
+    fn palette_default_uses_cool_to_warm_orbit_gradient() {
         let p = Palette::default();
         assert_eq!(p.background, Color::BLACK);
         assert_eq!(p.guide, Color::GRAY);
         assert_eq!(p.curve, Color::WHITE);
-        assert_eq!(p.orbit_start, Color::BLUE);
-        assert_eq!(p.orbit_end, Color::GOLD);
+        assert_eq!(p.orbit_start, Color::new(0, 220, 255));
+        assert_eq!(p.orbit_end, Color::new(255, 180, 40));
     }
 }

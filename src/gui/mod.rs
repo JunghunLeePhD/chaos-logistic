@@ -1,11 +1,13 @@
 //! Interactive `eframe`/`egui` GUI for exploring and exporting Logistic Map visualizations.
 
 pub mod controls;
+pub mod settings;
 pub mod state;
 pub mod viewport;
 
 use controls::show_controls;
 use eframe::egui;
+use settings::show_settings_window;
 use state::AppState;
 use std::time::Instant;
 use viewport::{show_status_bar, CanvasViewport};
@@ -23,26 +25,25 @@ impl ChaosApp {
         self.state.advance_playback(Instant::now());
         self.viewport.ensure_updated(ctx, &mut self.state);
 
-        if self.state.playing || self.state.is_exporting() {
-            ctx.request_repaint();
-        }
-
-        egui::SidePanel::left("controls_panel")
-            .default_width(280.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    show_controls(ui, &mut self.state, self.viewport.canvas());
-                });
+        egui::TopBottomPanel::top("controls_panel").show(ctx, |ui| {
+            egui::ScrollArea::horizontal().show(ui, |ui| {
+                show_controls(ui, &mut self.state);
             });
+        });
 
         egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
             show_status_bar(ui, &self.state);
         });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            self.viewport.show_canvas(ui);
+            self.viewport.show_canvas(ui, &mut self.state);
         });
+
+        show_settings_window(ctx, &mut self.state, &self.viewport);
+
+        if self.state.playing || self.state.is_exporting() || self.state.dirty {
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -62,7 +63,7 @@ pub fn launch() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Chaos Logistic Map",
+        &format!("Chaos Logistic Map v{}", crate::VERSION),
         options,
         Box::new(|_cc| Ok(Box::new(ChaosApp::default()))),
     )
@@ -71,7 +72,11 @@ pub fn launch() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::animation::Mode;
+    use crate::gui::state::GuiMode;
+    use crate::gui::viewport::{
+        bifurcation_r_from_cursor, cobweb_x_from_cursor, is_near_bifurcation_r,
+        is_near_initial_point,
+    };
 
     #[test]
     fn headless_gui_renders_all_modes() {
@@ -83,16 +88,100 @@ mod tests {
         app.state.params.iterations = 10;
         app.state.params.total_frames = 5;
 
-        for mode in Mode::ALL {
+        for mode in GuiMode::ALL {
             app.state.set_mode(mode);
             let _ = ctx.run(egui::RawInput::default(), |ctx| {
                 app.render_ui(ctx);
             });
             let canvas = app.viewport.canvas().expect("canvas should be rendered");
-            let expected_h = if mode.is_strip() { 24 } else { 120 };
             assert_eq!(canvas.width(), 120);
-            assert_eq!(canvas.height(), expected_h);
+            assert_eq!(canvas.height(), 120);
+            if mode == GuiMode::OrbitTrace {
+                let bif = app
+                    .viewport
+                    .bifurcation_canvas()
+                    .expect("bifurcation canvas should be rendered in OrbitTrace mode");
+                assert_eq!(bif.width(), 120);
+                assert_eq!(bif.height(), 120);
+            } else {
+                assert!(app.viewport.bifurcation_canvas().is_none());
+            }
             assert!(!app.state.dirty);
         }
+    }
+
+    #[test]
+    fn cobweb_initial_point_hit_test_and_cursor_mapping() {
+        let rect = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(200.0, 200.0));
+        assert!((cobweb_x_from_cursor(100.0, rect) - 0.0).abs() < 1e-6);
+        assert!((cobweb_x_from_cursor(200.0, rect) - 0.5).abs() < 1e-6);
+        assert!((cobweb_x_from_cursor(300.0, rect) - 1.0).abs() < 1e-6);
+        assert!((cobweb_x_from_cursor(50.0, rect) - 0.0).abs() < 1e-6);
+
+        assert!(is_near_initial_point(200.0, rect, 0.5));
+        assert!(is_near_initial_point(210.0, rect, 0.5));
+        assert!(!is_near_initial_point(230.0, rect, 0.5));
+
+        let mut state = AppState::default();
+        state.set_x0_from_cursor(0.35);
+        assert!((state.params.x0 - 0.35).abs() < 1e-12);
+        assert!(state.selected_preset.is_none());
+        assert!(state.dirty);
+    }
+
+    #[test]
+    fn settings_window_renders_when_open() {
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 100;
+        app.state.params.height = 100;
+        app.state.params.strip_height = 20;
+        app.state.params.iterations = 5;
+        app.state.settings_open = true;
+
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            app.render_ui(ctx);
+        });
+        assert!(app.state.settings_open);
+    }
+
+    #[test]
+    fn canvas_double_click_toggles_playback() {
+        let mut state = AppState::default();
+        state.toggle_playback();
+        assert!(state.playing);
+        assert_eq!(state.frame, 0);
+
+        state.toggle_playback();
+        assert!(!state.playing);
+    }
+
+    #[test]
+    fn orbit_tail_window_defaults_to_last_100_and_supports_full() {
+        let mut state = AppState::default();
+        assert!(state.orbit_tail_only);
+        assert_eq!(state.orbit_tail_len, 100);
+        assert_eq!(state.bifurcation_skip_and_iterations(), (900, 100));
+        assert_eq!(state.cobweb_slice_bounds(1001), (900, 1000));
+
+        state.orbit_tail_only = false;
+        assert_eq!(state.bifurcation_skip_and_iterations(), (0, 1000));
+        assert_eq!(state.cobweb_slice_bounds(1001), (0, 1000));
+    }
+
+    #[test]
+    fn bifurcation_cursor_maps_y_to_r() {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(200.0, 300.0));
+        assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);
+        assert!((bifurcation_r_from_cursor(250.0, rect, 1.0, 4.0) - 2.5).abs() < 1e-6);
+        assert!((bifurcation_r_from_cursor(100.0, rect, 1.0, 4.0) - 4.0).abs() < 1e-6);
+        assert!(is_near_bifurcation_r(250.0, rect, 2.5, 1.0, 4.0));
+        assert!(!is_near_bifurcation_r(200.0, rect, 2.5, 1.0, 4.0));
+
+        let mut state = AppState::default();
+        state.set_r_from_cursor(3.25);
+        assert!((state.params.r - 3.25).abs() < 1e-12);
+        assert!(state.selected_preset.is_none());
+        assert!(state.dirty);
     }
 }
