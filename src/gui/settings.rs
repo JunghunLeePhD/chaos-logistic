@@ -1,9 +1,10 @@
 //! Dedicated Settings window containing Colors and PPM Export controls.
 
-use super::state::{AppState, ExportStatus};
+use super::controls::orbit_range_slider;
+use super::state::{AppState, ExportStatus, FpsOption, GuiMode};
 use super::viewport::CanvasViewport;
 use crate::render::{Color, Palette};
-use egui::{CollapsingHeader, ProgressBar, Ui};
+use egui::{CollapsingHeader, ProgressBar, Slider, Ui};
 
 /// Renders the floating Settings window when `state.settings_open` is `true`.
 pub fn show_settings_window(
@@ -23,6 +24,8 @@ pub fn show_settings_window(
         .show(ctx, |ui| {
             show_simulation_section(ui, state);
             ui.separator();
+            show_playback_section(ui, state);
+            ui.separator();
             show_canvas_section(ui, state);
             ui.separator();
             show_palette_section(ui, state);
@@ -38,7 +41,8 @@ fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
     CollapsingHeader::new("Simulation")
         .default_open(true)
         .show(ui, |ui| {
-            let changed = ui
+            let mut changed = false;
+            if ui
                 .horizontal(|ui| {
                     ui.label("Max iterations:");
                     ui.add(
@@ -48,11 +52,50 @@ fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
                     )
                     .changed()
                 })
-                .inner;
-            if changed {
+                .inner
+            {
                 state.clamp_orbit_steps();
+                changed = true;
+            }
+
+            changed |= orbit_range_slider(
+                ui,
+                &mut state.params.skip_transient,
+                &mut state.params.iterations,
+                state.max_orbit_steps,
+            );
+
+            if state.mode == GuiMode::BifurcationGrowth {
+                changed |= ui
+                    .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))
+                    .changed();
+                changed |= ui
+                    .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
+                    .changed();
+                changed |= ui
+                    .add(Slider::new(&mut state.params.total_frames, 10..=2400).text("frames"))
+                    .changed();
+            }
+
+            if changed {
+                state.clamp_frame();
                 state.dirty = true;
             }
+        });
+}
+
+fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
+    CollapsingHeader::new("Playback")
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut state.looping, "Loop");
+                ui.separator();
+                ui.label("FPS:");
+                for opt in FpsOption::ALL {
+                    ui.selectable_value(&mut state.fps, opt, opt.label());
+                }
+            });
         });
 }
 

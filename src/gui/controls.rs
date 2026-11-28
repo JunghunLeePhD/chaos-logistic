@@ -1,7 +1,7 @@
 //! Horizontal top control panel widgets for the interactive GUI.
 
-use super::state::{AppState, FpsOption, GuiMode, PRESETS};
-use egui::{Slider, Ui};
+use super::state::{AppState, PRESETS};
+use egui::Ui;
 
 /// Renders the horizontal top control panel.
 pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
@@ -32,20 +32,11 @@ pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
 
         ui.separator();
 
-        ui.vertical(|ui| {
-            show_params_and_presets_section(ui, state);
-        });
-
-        ui.separator();
-
-        ui.vertical(|ui| {
-            show_playback_section(ui, state);
-        });
+        show_presets_section(ui, state);
     });
 }
 
-fn show_params_and_presets_section(ui: &mut Ui, state: &mut AppState) {
-    ui.label("Presets & Simulation Parameters");
+fn show_presets_section(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal_wrapped(|ui| {
         for (idx, preset) in PRESETS.iter().enumerate() {
             if ui
@@ -56,37 +47,6 @@ fn show_params_and_presets_section(ui: &mut Ui, state: &mut AppState) {
             }
         }
     });
-
-    let mut changed = false;
-
-    ui.horizontal(|ui| {
-        if state.mode == GuiMode::BifurcationGrowth {
-            changed |= ui
-                .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))
-                .changed();
-            changed |= ui
-                .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
-                .changed();
-            changed |= ui
-                .add(Slider::new(&mut state.params.total_frames, 10..=2400).text("frames"))
-                .changed();
-            ui.add_space(6.0);
-        }
-
-        ui.vertical(|ui| {
-            changed |= orbit_range_slider(
-                ui,
-                &mut state.params.skip_transient,
-                &mut state.params.iterations,
-                state.max_orbit_steps,
-            );
-        });
-    });
-
-    if changed {
-        state.clamp_frame();
-        state.dirty = true;
-    }
 }
 
 fn icon_button(
@@ -107,18 +67,6 @@ fn icon_button(
         draw(ui.painter(), rect, visuals.text_color());
     }
     response.on_hover_text(tooltip)
-}
-
-fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
-    ui.label("Playback");
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut state.looping, "Loop");
-        ui.separator();
-        ui.label("FPS:");
-        for opt in FpsOption::ALL {
-            ui.selectable_value(&mut state.fps, opt, opt.label());
-        }
-    });
 }
 
 pub const MAX_ORBIT_STEPS: usize = 1000;
@@ -152,7 +100,7 @@ pub fn apply_range_slider_value(
     }
 }
 
-fn orbit_range_slider(
+pub(super) fn orbit_range_slider(
     ui: &mut Ui,
     skip_transient: &mut usize,
     iterations: &mut usize,
