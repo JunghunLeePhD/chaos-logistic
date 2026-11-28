@@ -43,13 +43,24 @@ fn show_mode_section(ui: &mut Ui, state: &mut AppState) {
 
 fn show_presets_section(ui: &mut Ui, state: &mut AppState) {
     ui.label("Behavior Presets");
-    ui.horizontal_wrapped(|ui| {
-        for preset in PRESETS {
-            if ui.button(preset.name).clicked() {
-                state.apply_preset(preset);
+    let current_text = state
+        .selected_preset
+        .and_then(|i| PRESETS.get(i))
+        .map_or("Custom", |p| p.name);
+    let mut selected = state.selected_preset;
+    ComboBox::from_id_salt("preset_selector")
+        .selected_text(current_text)
+        .width(240.0)
+        .show_ui(ui, |ui| {
+            for (idx, preset) in PRESETS.iter().enumerate() {
+                ui.selectable_value(&mut selected, Some(idx), preset.name);
             }
+        });
+    if selected != state.selected_preset {
+        if let Some(idx) = selected {
+            state.apply_preset_index(idx);
         }
-    });
+    }
 }
 
 fn show_params_section(ui: &mut Ui, state: &mut AppState) {
@@ -58,12 +69,20 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
 
     match state.mode {
         GuiMode::OrbitTrace => {
-            changed |= ui
+            if ui
                 .add(Slider::new(&mut state.params.r, 0.0..=4.0).text("r (growth)"))
-                .changed();
-            changed |= ui
+                .changed()
+            {
+                state.selected_preset = None;
+                changed = true;
+            }
+            if ui
                 .add(Slider::new(&mut state.params.x0, 0.0..=1.0).text("x0 (initial)"))
-                .changed();
+                .changed()
+            {
+                state.selected_preset = None;
+                changed = true;
+            }
         }
         GuiMode::BifurcationGrowth => {
             changed |= ui
@@ -72,9 +91,13 @@ fn show_params_section(ui: &mut Ui, state: &mut AppState) {
             changed |= ui
                 .add(Slider::new(&mut state.params.r_end, 0.0..=4.0).text("r end"))
                 .changed();
-            changed |= ui
+            if ui
                 .add(Slider::new(&mut state.params.x0, 0.0..=1.0).text("x0"))
-                .changed();
+                .changed()
+            {
+                state.selected_preset = None;
+                changed = true;
+            }
         }
     }
 

@@ -91,6 +91,7 @@ pub enum ExportStatus {
 /// Complete state of the interactive Chaos Logistic GUI.
 pub struct AppState {
     pub mode: GuiMode,
+    pub selected_preset: Option<usize>,
     pub params: SceneParams,
     pub palette: Palette,
     pub playing: bool,
@@ -107,6 +108,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             mode: GuiMode::OrbitTrace,
+            selected_preset: Some(4),
             params: SceneParams {
                 iterations: 100,
                 ..SceneParams::default()
@@ -136,10 +138,21 @@ impl AppState {
         }
     }
 
+    /// Applies a dynamical preset to `(r, x0)` by index.
+    pub fn apply_preset_index(&mut self, index: usize) {
+        if let Some(preset) = PRESETS.get(index) {
+            self.params.r = preset.r;
+            self.params.x0 = preset.x0;
+            self.selected_preset = Some(index);
+            self.dirty = true;
+        }
+    }
+
     /// Applies a dynamical preset to `(r, x0)`.
     pub fn apply_preset(&mut self, preset: Preset) {
         self.params.r = preset.r;
         self.params.x0 = preset.x0;
+        self.selected_preset = PRESETS.iter().position(|p| p.name == preset.name);
         self.dirty = true;
     }
 
@@ -367,7 +380,9 @@ mod tests {
     #[test]
     fn preset_and_frame_stepping_update_state() {
         let mut state = AppState::default();
-        state.apply_preset(PRESETS[1]);
+        assert_eq!(state.selected_preset, Some(4));
+        state.apply_preset_index(1);
+        assert_eq!(state.selected_preset, Some(1));
         assert!((state.params.r - 3.2).abs() < 1e-12);
         assert!(state.dirty);
 
