@@ -149,9 +149,16 @@ impl CanvasViewport {
                         Image::new((primary_tex.id(), cobweb_draw))
                             .sense(egui::Sense::click_and_drag()),
                     );
-                    handle_canvas_click(&cobweb_resp, state);
-                    if cobweb_resp.hovered() {
-                        if let Some(pos) = cobweb_resp.hover_pos() {
+                    if !state.x0_locked {
+                        if let Some(pos) = cobweb_resp
+                            .hover_pos()
+                            .filter(|_| cobweb_resp.hovered())
+                            .or_else(|| {
+                                cobweb_resp
+                                    .interact_pointer_pos()
+                                    .filter(|_| cobweb_resp.clicked())
+                            })
+                        {
                             let x0 = cobweb_x_from_cursor(pos.x, cobweb_resp.rect);
                             state.set_x0_from_cursor(x0);
                             let line_x = cobweb_resp.rect.left()
@@ -168,6 +175,7 @@ impl CanvasViewport {
                             );
                         }
                     }
+                    handle_canvas_click(&cobweb_resp, state);
                     ui.add_space(gap);
                     let strip_resp = ui.add(
                         Image::new((strip_tex.id(), strip_draw)).sense(egui::Sense::click()),
@@ -203,7 +211,11 @@ pub fn show_status_bar(ui: &mut Ui, state: &AppState) {
         ui.separator();
         ui.label(format!("r = {r:.4}"));
         ui.separator();
-        ui.label(format!("x0 = {x0:.4}"));
+        if state.x0_locked && state.mode == GuiMode::OrbitTrace {
+            ui.label(format!("x0 = {x0:.4} (fixed)"));
+        } else {
+            ui.label(format!("x0 = {x0:.4}"));
+        }
         ui.separator();
         ui.label(format!("frame {}/{}", state.frame, max_f));
         ui.separator();

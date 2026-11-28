@@ -126,6 +126,7 @@ pub struct AppState {
     pub max_orbit_steps: usize,
     pub palette: Palette,
     pub playing: bool,
+    pub x0_locked: bool,
     pub looping: bool,
     pub frame: usize,
     pub fps: FpsOption,
@@ -148,6 +149,7 @@ impl Default for AppState {
             max_orbit_steps: 1000,
             palette: Palette::default(),
             playing: false,
+            x0_locked: false,
             looping: true,
             frame: 99,
             fps: FpsOption::Fps30,
@@ -166,6 +168,7 @@ impl AppState {
         if self.mode != mode {
             self.mode = mode;
             self.playing = false;
+            self.x0_locked = false;
             self.last_tick = None;
             self.frame = self.max_frame();
             self.dirty = true;
@@ -190,8 +193,12 @@ impl AppState {
         self.dirty = true;
     }
 
-    /// Updates `x0` from a normalized `[0, 1]` cursor position on the Cobweb canvas.
+    /// Updates `x0` from a normalized `[0, 1]` cursor position on the Cobweb canvas
+    /// unless `x0_locked` is active.
     pub fn set_x0_from_cursor(&mut self, x0: f64) {
+        if self.x0_locked {
+            return;
+        }
         let clamped = x0.clamp(0.0, 1.0);
         if (clamped - self.params.x0).abs() > 1e-6 {
             self.params.x0 = clamped;
@@ -234,16 +241,18 @@ impl AppState {
         self.clamp_frame();
     }
 
-    /// Toggles animation playback on/off.
+    /// Toggles animation playback on/off and locks `x0` while playing.
     pub fn toggle_playback(&mut self) {
         self.playing = !self.playing;
+        self.x0_locked = self.playing;
         self.last_tick = None;
     }
 
-    /// Restarts animation playback from frame 0.
+    /// Restarts animation playback from frame 0 with `x0` locked.
     pub fn restart_playback(&mut self) {
         self.frame = 0;
         self.playing = true;
+        self.x0_locked = true;
         self.last_tick = None;
         self.dirty = true;
     }

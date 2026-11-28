@@ -158,15 +158,28 @@ mod tests {
     fn canvas_click_toggles_and_double_click_restarts_playback() {
         let mut state = AppState::default();
         assert!(!state.playing);
+        assert!(!state.x0_locked);
+
+        state.set_x0_from_cursor(0.25);
+        assert!((state.params.x0 - 0.25).abs() < 1e-12);
+
         state.toggle_playback();
         assert!(state.playing);
+        assert!(state.x0_locked);
+
+        // Cursor moves should not overwrite x0 while locked.
+        state.set_x0_from_cursor(0.75);
+        assert!((state.params.x0 - 0.25).abs() < 1e-12);
+
         state.toggle_playback();
         assert!(!state.playing);
+        assert!(!state.x0_locked);
 
         state.frame = 42;
         state.restart_playback();
         assert_eq!(state.frame, 0);
         assert!(state.playing);
+        assert!(state.x0_locked);
         assert!(state.dirty);
     }
 }
