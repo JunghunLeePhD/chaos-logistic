@@ -207,6 +207,16 @@ impl AppState {
         }
     }
 
+    /// Updates `r` from clicking/dragging on the Bifurcation diagram canvas.
+    pub fn set_r_from_cursor(&mut self, r: f64) {
+        let clamped = r.clamp(0.0, 4.0);
+        if (clamped - self.params.r).abs() > 1e-6 {
+            self.params.r = clamped;
+            self.selected_preset = None;
+            self.dirty = true;
+        }
+    }
+
     /// Maximum valid frame index for the current mode.
     #[must_use]
     pub fn max_frame(&self) -> usize {

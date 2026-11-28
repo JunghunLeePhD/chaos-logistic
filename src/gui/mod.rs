@@ -73,7 +73,7 @@ pub fn launch() -> eframe::Result<()> {
 mod tests {
     use super::*;
     use crate::gui::state::GuiMode;
-    use crate::gui::viewport::cobweb_x_from_cursor;
+    use crate::gui::viewport::{bifurcation_r_from_cursor, cobweb_x_from_cursor};
 
     #[test]
     fn headless_gui_renders_all_modes() {
@@ -192,5 +192,19 @@ mod tests {
         // Single click unlocks x0 again.
         state.toggle_x0_lock();
         assert!(!state.x0_locked);
+    }
+
+    #[test]
+    fn bifurcation_cursor_maps_y_to_r() {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(200.0, 300.0));
+        assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);
+        assert!((bifurcation_r_from_cursor(250.0, rect, 1.0, 4.0) - 2.5).abs() < 1e-6);
+        assert!((bifurcation_r_from_cursor(100.0, rect, 1.0, 4.0) - 4.0).abs() < 1e-6);
+
+        let mut state = AppState::default();
+        state.set_r_from_cursor(3.25);
+        assert!((state.params.r - 3.25).abs() < 1e-12);
+        assert!(state.selected_preset.is_none());
+        assert!(state.dirty);
     }
 }

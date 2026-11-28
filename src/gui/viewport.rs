@@ -89,6 +89,22 @@ pub fn cobweb_x_from_cursor(cursor_x: f32, rect: egui::Rect) -> f64 {
     f64::from((cursor_x - rect.left()) / width).clamp(0.0, 1.0)
 }
 
+/// Converts a vertical pointer coordinate inside `rect` to parameter `r` in `r_start..=r_end`.
+#[must_use]
+pub fn bifurcation_r_from_cursor(
+    cursor_y: f32,
+    rect: egui::Rect,
+    r_start: f64,
+    r_end: f64,
+) -> f64 {
+    let height = rect.height();
+    if height <= 0.0 {
+        return r_start;
+    }
+    let t = f64::from((rect.bottom() - cursor_y) / height).clamp(0.0, 1.0);
+    r_start + t * (r_end - r_start)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct BifurcationCacheKey {
     width: usize,
@@ -326,20 +342,40 @@ impl CanvasViewport {
                             if right_top_pad > 0.0 {
                                 ui.add_space(right_top_pad);
                             }
-                            let bif_resp = ui.add(Image::new((bif_tex.id(), bif_draw)));
+                            let bif_resp = ui.add(
+                                Image::new((bif_tex.id(), bif_draw))
+                                    .sense(egui::Sense::click_and_drag()),
+                            );
+                            if bif_resp.hovered() || bif_resp.dragged() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                            }
+                            if bif_resp.clicked() || bif_resp.dragged() {
+                                if let Some(pos) = bif_resp.interact_pointer_pos() {
+                                    let r = bifurcation_r_from_cursor(
+                                        pos.y,
+                                        bif_resp.rect,
+                                        state.params.r_start,
+                                        state.params.r_end,
+                                    );
+                                    state.set_r_from_cursor(r);
+                                }
+                            }
                             let r_span = state.params.r_end - state.params.r_start;
                             if r_span.abs() > 1e-9 {
                                 let t = ((state.params.r - state.params.r_start) / r_span)
                                     .clamp(0.0, 1.0) as f32;
                                 let y = bif_resp.rect.bottom() - t * bif_resp.rect.height();
+                                let active = bif_resp.hovered() || bif_resp.dragged();
+                                let stroke_w = if active { 1.5_f32 } else { 1.0_f32 };
+                                let alpha = if active { 210 } else { 130 };
                                 ui.painter().line_segment(
                                     [
                                         egui::pos2(bif_resp.rect.left(), y),
                                         egui::pos2(bif_resp.rect.right(), y),
                                     ],
                                     egui::Stroke::new(
-                                        1.0_f32,
-                                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 110),
+                                        stroke_w,
+                                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, alpha),
                                     ),
                                 );
                             }
