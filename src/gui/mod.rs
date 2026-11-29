@@ -470,6 +470,25 @@ mod tests {
     }
 
     #[test]
+    fn reset_canvas_sizes_restores_main_and_pip_defaults() {
+        let mut state = AppState::default();
+        let default_w = state.params.width;
+        let default_h = state.params.height;
+        let default_pip_scale = state.pip_scale_frac;
+
+        state.params.width = 480;
+        state.params.height = 360;
+        state.pip_scale_frac = 0.42;
+        state.dirty = false;
+
+        state.reset_canvas_sizes();
+        assert_eq!(state.params.width, default_w);
+        assert_eq!(state.params.height, default_h);
+        assert!((state.pip_scale_frac - default_pip_scale).abs() < 1e-6);
+        assert!(state.dirty);
+    }
+
+    #[test]
     fn bifurcation_cursor_maps_y_to_r() {
         let rect = egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(200.0, 300.0));
         assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);

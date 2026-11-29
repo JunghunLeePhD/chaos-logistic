@@ -723,11 +723,9 @@ fn show_pip_canvas(
     }
 
     let frac = state.pip_scale_frac.clamp(0.12, 0.50);
-    let max_pip = main_rect.size() * frac;
-    let scale = (max_pip.x / pip_tex_size.x)
-        .min(max_pip.y / pip_tex_size.y)
-        .max(0.01);
-    let pip_size = pip_tex_size * scale;
+    let base_dim = bounds_rect.width().min(bounds_rect.height()).max(1.0);
+    let side = (base_dim * frac).max(24.0);
+    let pip_size = egui::vec2(side, side);
     let margin = 12.0_f32;
     let min_x = bounds_rect.left() + margin;
     let max_x = (bounds_rect.right() - pip_size.x - margin).max(min_x);
@@ -826,7 +824,6 @@ fn show_pip_canvas(
                 } else {
                     dy
                 };
-                let base_dim = main_rect.width().min(main_rect.height()).max(1.0);
                 state.pip_scale_frac =
                     (state.pip_scale_frac + size_delta / base_dim).clamp(0.12, 0.50);
             }

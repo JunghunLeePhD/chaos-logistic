@@ -120,6 +120,9 @@ fn show_canvas_section(ui: &mut Ui, state: &mut AppState) {
                             .prefix("H "),
                     )
                     .changed();
+                if ui.button("Reset").clicked() {
+                    state.reset_canvas_sizes();
+                }
             });
             if changed {
                 state.dirty = true;

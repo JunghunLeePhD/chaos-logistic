@@ -204,6 +204,15 @@ impl AppState {
         };
     }
 
+    /// Resets main canvas dimensions and small PiP canvas scale to their defaults.
+    pub fn reset_canvas_sizes(&mut self) {
+        let defaults = Self::default();
+        self.params.width = defaults.params.width;
+        self.params.height = defaults.params.height;
+        self.pip_scale_frac = defaults.pip_scale_frac;
+        self.dirty = true;
+    }
+
     /// Applies a dynamical preset to `(r, x0)` by index.
     pub fn apply_preset_index(&mut self, index: usize) {
         if let Some(preset) = PRESETS.get(index) {
