@@ -20,6 +20,14 @@ pub enum GuiMode {
     BifurcationGrowth,
 }
 
+/// Active single-canvas view shown in [`GuiMode::OrbitTrace`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OrbitCanvasView {
+    #[default]
+    Cobweb,
+    Bifurcation,
+}
+
 impl GuiMode {
     pub const ALL: [Self; 2] = [Self::OrbitTrace, Self::BifurcationGrowth];
 
@@ -126,6 +134,7 @@ pub enum ExportStatus {
 /// Complete state of the interactive Chaos Logistic GUI.
 pub struct AppState {
     pub mode: GuiMode,
+    pub orbit_canvas_view: OrbitCanvasView,
     pub selected_preset: Option<usize>,
     pub params: SceneParams,
     pub max_orbit_steps: usize,
@@ -146,6 +155,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             mode: GuiMode::OrbitTrace,
+            orbit_canvas_view: OrbitCanvasView::Cobweb,
             selected_preset: Some(4),
             params: SceneParams {
                 iterations: 1000,
@@ -178,6 +188,14 @@ impl AppState {
             self.frame = self.max_frame();
             self.dirty = true;
         }
+    }
+
+    /// Toggles between Cobweb and Bifurcation views in [`GuiMode::OrbitTrace`].
+    pub fn toggle_orbit_canvas_view(&mut self) {
+        self.orbit_canvas_view = match self.orbit_canvas_view {
+            OrbitCanvasView::Cobweb => OrbitCanvasView::Bifurcation,
+            OrbitCanvasView::Bifurcation => OrbitCanvasView::Cobweb,
+        };
     }
 
     /// Applies a dynamical preset to `(r, x0)` by index.
