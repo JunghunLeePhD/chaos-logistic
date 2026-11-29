@@ -139,11 +139,14 @@ pub struct AppState {
     pub output_dir: String,
     pub dirty: bool,
     pub settings_open: bool,
+    pub cobweb_uv: egui::Rect,
+    pub bif_uv: egui::Rect,
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
 impl Default for AppState {
     fn default() -> Self {
+        let full_uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         Self {
             mode: GuiMode::OrbitTrace,
             selected_preset: Some(4),
@@ -162,6 +165,8 @@ impl Default for AppState {
             output_dir: String::from("output"),
             dirty: true,
             settings_open: false,
+            cobweb_uv: full_uv,
+            bif_uv: full_uv,
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }

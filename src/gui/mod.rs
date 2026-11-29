@@ -75,7 +75,8 @@ mod tests {
     use crate::gui::state::GuiMode;
     use crate::gui::viewport::{
         bifurcation_r_from_cursor, cobweb_x_from_cursor, is_near_bifurcation_r,
-        is_near_initial_point, is_near_logistic_curve,
+        is_near_initial_point, is_near_logistic_curve, screen_to_domain, zoom_uv_at_cursor,
+        FULL_UV,
     };
 
     #[test]
@@ -118,13 +119,27 @@ mod tests {
         assert!((cobweb_x_from_cursor(300.0, rect) - 1.0).abs() < 1e-6);
         assert!((cobweb_x_from_cursor(50.0, rect) - 0.0).abs() < 1e-6);
 
-        assert!(is_near_initial_point(200.0, rect, 0.5));
-        assert!(is_near_initial_point(210.0, rect, 0.5));
-        assert!(!is_near_initial_point(230.0, rect, 0.5));
+        assert!(is_near_initial_point(200.0, rect, 0.5, FULL_UV));
+        assert!(is_near_initial_point(210.0, rect, 0.5, FULL_UV));
+        assert!(!is_near_initial_point(230.0, rect, 0.5, FULL_UV));
 
         // For r=3.2 at x=0.5 (x=200), y = 3.2 * 0.25 = 0.8 -> py = 250 - 0.8 * 200 = 90.
-        assert!(is_near_logistic_curve(egui::pos2(200.0, 90.0), rect, 3.2));
-        assert!(!is_near_logistic_curve(egui::pos2(200.0, 150.0), rect, 3.2));
+        assert!(is_near_logistic_curve(egui::pos2(200.0, 90.0), rect, 3.2, FULL_UV));
+        assert!(!is_near_logistic_curve(egui::pos2(200.0, 150.0), rect, 3.2, FULL_UV));
+
+        // Zoom in centered at (250, 100) -> UV shrinks and keeps that point fixed.
+        let cursor = egui::pos2(250.0, 100.0);
+        let before = screen_to_domain(cursor, rect, FULL_UV);
+        let zoomed = zoom_uv_at_cursor(FULL_UV, cursor, rect, 120.0);
+        assert!(zoomed.width() < 1.0);
+        assert!(zoomed.height() < 1.0);
+        let after = screen_to_domain(cursor, rect, zoomed);
+        assert!((before.0 - after.0).abs() < 1e-4);
+        assert!((before.1 - after.1).abs() < 1e-4);
+
+        // Zooming out clamps back to FULL_UV.
+        let unzoomed = zoom_uv_at_cursor(zoomed, cursor, rect, -500.0);
+        assert!((unzoomed.width() - 1.0).abs() < 1e-6);
 
         let mut state = AppState::default();
         state.set_x0_from_cursor(0.35);
@@ -204,8 +219,8 @@ mod tests {
         assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);
         assert!((bifurcation_r_from_cursor(250.0, rect, 1.0, 4.0) - 2.5).abs() < 1e-6);
         assert!((bifurcation_r_from_cursor(100.0, rect, 1.0, 4.0) - 4.0).abs() < 1e-6);
-        assert!(is_near_bifurcation_r(250.0, rect, 2.5, 1.0, 4.0));
-        assert!(!is_near_bifurcation_r(200.0, rect, 2.5, 1.0, 4.0));
+        assert!(is_near_bifurcation_r(250.0, rect, 2.5, 1.0, 4.0, FULL_UV));
+        assert!(!is_near_bifurcation_r(200.0, rect, 2.5, 1.0, 4.0, FULL_UV));
 
         let mut state = AppState::default();
         state.set_r_from_cursor(3.25);
