@@ -97,17 +97,23 @@ fn handle_canvas_interaction(
             match s.mode {
                 CanvasDragMode::InitialPoint => {
                     if let Some(pos) = resp.interact_pointer_pos() {
-                        let x0 = cobweb_x_from_cursor(pos.x, resp.rect);
-                        state.set_x0_from_cursor(x0);
+                        if resp.rect.contains(pos) {
+                            let x0 = cobweb_x_from_cursor(pos.x, resp.rect);
+                            state.set_x0_from_cursor(x0);
+                        }
                     }
                 }
                 CanvasDragMode::LogisticCurve => {
-                    let dy = resp.drag_delta().y;
-                    if dy.abs() > 0.0 && resp.rect.height() > 0.0 {
-                        s.did_drag = true;
-                        let r_delta = f64::from(-dy / resp.rect.height()) * 4.0;
-                        state.set_r_from_cursor(state.params.r + r_delta);
-                        ui.data_mut(|d| d.insert_temp(drag_id, s));
+                    if let Some(pos) = resp.interact_pointer_pos() {
+                        if resp.rect.contains(pos) {
+                            let dy = resp.drag_delta().y;
+                            if dy.abs() > 0.0 && resp.rect.height() > 0.0 {
+                                s.did_drag = true;
+                                let r_delta = f64::from(-dy / resp.rect.height()) * 4.0;
+                                state.set_r_from_cursor(state.params.r + r_delta);
+                                ui.data_mut(|d| d.insert_temp(drag_id, s));
+                            }
+                        }
                     }
                 }
                 CanvasDragMode::Playback => {
@@ -381,11 +387,9 @@ impl CanvasViewport {
                         .min(avail.y / primary_size.y)
                         .max(0.01);
                     let draw_size = primary_size * scale;
-                    let main_rect = ui
-                        .centered_and_justified(|ui| {
-                            show_cobweb_canvas(ui, primary_tex, draw_size, state)
-                        })
-                        .inner;
+                    let main_rect = show_centered_canvas(ui, avail, draw_size, |ui| {
+                        show_cobweb_canvas(ui, primary_tex, draw_size, state)
+                    });
                     if let Some(bif_tex) = &self.bifurcation_texture {
                         show_pip_canvas(ui, bif_tex, main_rect, state);
                     }
@@ -398,11 +402,9 @@ impl CanvasViewport {
                                 .min(avail.y / bif_size.y)
                                 .max(0.01);
                             let draw_size = bif_size * scale;
-                            let main_rect = ui
-                                .centered_and_justified(|ui| {
-                                    show_bifurcation_canvas(ui, bif_tex, draw_size, state)
-                                })
-                                .inner;
+                            let main_rect = show_centered_canvas(ui, avail, draw_size, |ui| {
+                                show_bifurcation_canvas(ui, bif_tex, draw_size, state)
+                            });
                             show_pip_canvas(ui, primary_tex, main_rect, state);
                         }
                     }
@@ -414,16 +416,40 @@ impl CanvasViewport {
                     .max(0.01);
                 let draw_size = primary_size * scale;
 
-                ui.centered_and_justified(|ui| {
+                show_centered_canvas(ui, avail, draw_size, |ui| {
                     let resp = ui.add(
                         Image::new((primary_tex.id(), draw_size))
                             .sense(egui::Sense::click_and_drag()),
                     );
                     handle_canvas_interaction(ui, &resp, state, false);
+                    resp.rect
                 });
             }
         }
     }
+}
+
+fn show_centered_canvas(
+    ui: &mut Ui,
+    avail: egui::Vec2,
+    draw_size: egui::Vec2,
+    add_contents: impl FnOnce(&mut Ui) -> egui::Rect,
+) -> egui::Rect {
+    let pad_x = ((avail.x - draw_size.x) * 0.5).max(0.0);
+    let pad_y = ((avail.y - draw_size.y) * 0.5).max(0.0);
+    ui.horizontal(|ui| {
+        if pad_x > 0.0 {
+            ui.add_space(pad_x);
+        }
+        ui.vertical(|ui| {
+            if pad_y > 0.0 {
+                ui.add_space(pad_y);
+            }
+            add_contents(ui)
+        })
+        .inner
+    })
+    .inner
 }
 
 fn show_cobweb_canvas(
@@ -542,12 +568,31 @@ fn show_bifurcation_canvas(
         state.toggle_orbit_canvas_view();
     } else if bif_resp.dragged() {
         if let Some(pos) = bif_resp.interact_pointer_pos() {
-            match active_bif_mode {
-                BifDragMode::InitialPoint => {
+            if bif_resp.rect.contains(pos) {
+                match active_bif_mode {
+                    BifDragMode::InitialPoint => {
+                        let x0 = cobweb_x_from_cursor(pos.x, bif_resp.rect);
+                        state.set_x0_from_cursor(x0);
+                    }
+                    BifDragMode::ParameterR => {
+                        let r = bifurcation_r_from_cursor(
+                            pos.y,
+                            bif_resp.rect,
+                            state.params.r_start,
+                            state.params.r_end,
+                        );
+                        state.set_r_from_cursor(r);
+                    }
+                }
+            }
+        }
+    } else if bif_resp.clicked() {
+        if let Some(pos) = bif_resp.interact_pointer_pos() {
+            if bif_resp.rect.contains(pos) {
+                if is_near_initial_point(pos.x, bif_resp.rect, state.params.x0) {
                     let x0 = cobweb_x_from_cursor(pos.x, bif_resp.rect);
                     state.set_x0_from_cursor(x0);
-                }
-                BifDragMode::ParameterR => {
+                } else {
                     let r = bifurcation_r_from_cursor(
                         pos.y,
                         bif_resp.rect,
@@ -556,21 +601,6 @@ fn show_bifurcation_canvas(
                     );
                     state.set_r_from_cursor(r);
                 }
-            }
-        }
-    } else if bif_resp.clicked() {
-        if let Some(pos) = bif_resp.interact_pointer_pos() {
-            if is_near_initial_point(pos.x, bif_resp.rect, state.params.x0) {
-                let x0 = cobweb_x_from_cursor(pos.x, bif_resp.rect);
-                state.set_x0_from_cursor(x0);
-            } else {
-                let r = bifurcation_r_from_cursor(
-                    pos.y,
-                    bif_resp.rect,
-                    state.params.r_start,
-                    state.params.r_end,
-                );
-                state.set_r_from_cursor(r);
             }
         }
     }

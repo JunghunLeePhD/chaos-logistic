@@ -297,8 +297,8 @@ mod tests {
         let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
         assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Cobweb);
 
-        // Click on the bottom-right PiP thumbnail inside the centered main canvas.
-        let pip_pos = egui::pos2(810.0, 490.0);
+        // Click on the bottom-right PiP thumbnail inside the centered square main canvas.
+        let pip_pos = egui::pos2(650.0, 490.0);
         input.events = vec![
             egui::Event::PointerMoved(pip_pos),
             egui::Event::PointerButton {
@@ -318,6 +318,60 @@ mod tests {
         }];
         let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
         assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Bifurcation);
+    }
+
+    #[test]
+    fn parameter_drag_outside_main_canvas_does_not_change_params() {
+        use crate::gui::state::OrbitCanvasView;
+
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
+        app.state.set_x0_from_cursor(0.5);
+        app.state.set_r_from_cursor(3.5);
+        app.state.orbit_canvas_view = OrbitCanvasView::Bifurcation;
+
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        let initial_x0 = app.state.params.x0;
+        let initial_r = app.state.params.r;
+
+        // Click and drag in the empty margin to the left of the centered ~562x562 canvas.
+        let outside_start = egui::pos2(40.0, 300.0);
+        let outside_end = egui::pos2(80.0, 200.0);
+        input.events = vec![
+            egui::Event::PointerMoved(outside_start),
+            egui::Event::PointerButton {
+                pos: outside_start,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![
+            egui::Event::PointerMoved(outside_end),
+            egui::Event::PointerButton {
+                pos: outside_end,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
+
+        assert!((app.state.params.x0 - initial_x0).abs() < 1e-12);
+        assert!((app.state.params.r - initial_r).abs() < 1e-12);
     }
 
     #[test]
