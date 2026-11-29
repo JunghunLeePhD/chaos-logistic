@@ -294,6 +294,24 @@ impl AppState {
         self.fps = (self.fps as i32 + delta).clamp(1, 300) as u32;
     }
 
+    /// Adjusts `params.iterations` by `delta` within `1..=(max_orbit_steps - skip_transient)`.
+    pub fn adjust_orbit_iterations(&mut self, delta: i32) {
+        let was_at_end = self.frame >= self.max_frame();
+        let max_steps = self.max_orbit_steps.max(1);
+        let skip = self.params.skip_transient.min(max_steps - 1);
+        let max_iter = (max_steps - skip) as i32;
+        let next = (self.params.iterations as i32 + delta).clamp(1, max_iter) as usize;
+        if next != self.params.iterations {
+            self.params.iterations = next;
+            if was_at_end {
+                self.frame = self.max_frame();
+            } else {
+                self.clamp_frame();
+            }
+            self.dirty = true;
+        }
+    }
+
     /// Steps the current frame by `delta` (wrapping if `looping` is enabled).
     pub fn step_frame(&mut self, delta: isize) {
         let max_f = self.max_frame();
@@ -525,6 +543,22 @@ mod tests {
         assert_eq!(state.fps, 300);
         state.adjust_fps(-500);
         assert_eq!(state.fps, 1);
+    }
+
+    #[test]
+    fn adjust_orbit_iterations_clamps_and_updates_frame() {
+        let mut state = AppState::default();
+        assert_eq!(state.params.iterations, 1000);
+        assert_eq!(state.frame, 999);
+
+        state.adjust_orbit_iterations(250);
+        assert_eq!(state.params.iterations, 1250);
+        assert_eq!(state.frame, 1249);
+        assert!(state.dirty);
+
+        state.adjust_orbit_iterations(-5000);
+        assert_eq!(state.params.iterations, 1);
+        assert_eq!(state.frame, 0);
     }
 
     #[test]
