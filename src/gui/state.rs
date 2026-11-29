@@ -152,6 +152,7 @@ pub struct AppState {
     pub pip_pos_norm: [f32; 2],
     pub pip_scale_frac: f32,
     pub main_canvas_scale: [f32; 2],
+    pub main_canvas_pos_norm: [f32; 2],
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
@@ -180,6 +181,7 @@ impl Default for AppState {
             pip_pos_norm: [1.0, 1.0],
             pip_scale_frac: 0.24,
             main_canvas_scale: [1.0, 1.0],
+            main_canvas_pos_norm: [0.5, 0.5],
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }
@@ -213,6 +215,7 @@ impl AppState {
         self.params.height = defaults.params.height;
         self.pip_scale_frac = defaults.pip_scale_frac;
         self.main_canvas_scale = defaults.main_canvas_scale;
+        self.main_canvas_pos_norm = defaults.main_canvas_pos_norm;
         self.dirty = true;
     }
 

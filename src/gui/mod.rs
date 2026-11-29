@@ -480,6 +480,7 @@ mod tests {
         state.params.height = 360;
         state.pip_scale_frac = 0.42;
         state.main_canvas_scale = [0.7, 0.8];
+        state.main_canvas_pos_norm = [0.2, 0.9];
         state.dirty = false;
 
         state.reset_canvas_sizes();
@@ -487,7 +488,58 @@ mod tests {
         assert_eq!(state.params.height, default_h);
         assert!((state.pip_scale_frac - default_pip_scale).abs() < 1e-6);
         assert_eq!(state.main_canvas_scale, [1.0, 1.0]);
+        assert_eq!(state.main_canvas_pos_norm, [0.5, 0.5]);
         assert!(state.dirty);
+    }
+
+    #[test]
+    fn main_canvas_top_handle_drag_repositions_without_resizing_or_playing() {
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
+        app.state.main_canvas_scale = [0.7, 0.7];
+
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        assert_eq!(app.state.main_canvas_pos_norm, [0.5, 0.5]);
+
+        // At 0.7 scale on 884x562 avail, draw_size ~393x393, centered at x=450, top ~92.5.
+        let handle_start = egui::pos2(450.0, 98.0);
+        let handle_end = egui::pos2(360.0, 138.0);
+        input.events = vec![
+            egui::Event::PointerMoved(handle_start),
+            egui::Event::PointerButton {
+                pos: handle_start,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerMoved(handle_end)];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerButton {
+            pos: handle_end,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }];
+        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
+
+        assert!(app.state.main_canvas_pos_norm[0] < 0.5);
+        assert!(app.state.main_canvas_pos_norm[1] > 0.5);
+        assert_eq!(app.state.main_canvas_scale, [0.7, 0.7]);
+        assert!(!app.state.playing);
     }
 
     #[test]
