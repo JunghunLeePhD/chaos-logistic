@@ -1,8 +1,10 @@
 //! Interactive `eframe`/`egui` GUI for exploring and exporting Logistic Map visualizations.
 
 pub mod controls;
+pub mod exporter;
 pub mod settings;
 pub mod state;
+pub mod types;
 pub mod viewport;
 
 use eframe::egui;
