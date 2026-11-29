@@ -146,7 +146,7 @@ mod tests {
     }
 
     #[test]
-    fn canvas_double_click_toggles_playback() {
+    fn canvas_single_click_toggles_playback_in_egui() {
         let mut state = AppState::default();
         state.toggle_playback();
         assert!(state.playing);
@@ -154,6 +154,44 @@ mod tests {
 
         state.toggle_playback();
         assert!(!state.playing);
+
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
+
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        assert!(!app.state.playing);
+
+        // Click on the left Cobweb canvas (away from x0=0.5 center at ~244).
+        let click_pos = egui::pos2(160.0, 320.0);
+        input.events = vec![
+            egui::Event::PointerMoved(click_pos),
+            egui::Event::PointerButton {
+                pos: click_pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerButton {
+            pos: click_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }];
+        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
+        assert!(app.state.playing);
     }
 
     #[test]

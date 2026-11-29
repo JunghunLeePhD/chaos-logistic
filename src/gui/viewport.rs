@@ -114,14 +114,16 @@ fn handle_canvas_interaction(
     if resp.clicked() {
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
-        if let Some(s) = drag_state {
-            if s.mode == CanvasDragMode::Playback {
+        let is_initial_point = drag_state.is_some_and(|s| s.mode == CanvasDragMode::InitialPoint);
+        let did_drag = drag_state.is_some_and(|s| s.did_drag);
+        if !is_initial_point {
+            if let Some(s) = drag_state {
                 state.playing = s.was_playing;
-                if s.did_drag {
-                    state.last_tick = None;
-                } else {
-                    state.toggle_playback();
-                }
+            }
+            if did_drag {
+                state.last_tick = None;
+            } else {
+                state.toggle_playback();
             }
         }
     } else if resp.drag_stopped() {
