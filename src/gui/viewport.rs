@@ -649,6 +649,64 @@ fn show_bifurcation_canvas(
     bif_resp.rect
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PipDragMode {
+    Move,
+    Resize {
+        left: bool,
+        right: bool,
+        top: bool,
+        bottom: bool,
+    },
+}
+
+fn pip_hit_edges(pos: egui::Pos2, rect: egui::Rect) -> Option<PipDragMode> {
+    let grab = 8.0_f32;
+    let left = (pos.x - rect.left()).abs() <= grab;
+    let right = (pos.x - rect.right()).abs() <= grab;
+    let top = (pos.y - rect.top()).abs() <= grab;
+    let bottom = (pos.y - rect.bottom()).abs() <= grab;
+    if left || right || top || bottom {
+        Some(PipDragMode::Resize {
+            left,
+            right,
+            top,
+            bottom,
+        })
+    } else {
+        None
+    }
+}
+
+fn pip_cursor_for_mode(mode: PipDragMode, dragging: bool) -> egui::CursorIcon {
+    match mode {
+        PipDragMode::Move => {
+            if dragging {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::Grab
+            }
+        }
+        PipDragMode::Resize {
+            left,
+            right,
+            top,
+            bottom,
+        } => match (left || right, top || bottom) {
+            (true, true) => {
+                if (left && top) || (right && bottom) {
+                    egui::CursorIcon::ResizeNwSe
+                } else {
+                    egui::CursorIcon::ResizeNeSw
+                }
+            }
+            (true, false) => egui::CursorIcon::ResizeHorizontal,
+            (false, true) => egui::CursorIcon::ResizeVertical,
+            (false, false) => egui::CursorIcon::Grab,
+        },
+    }
+}
+
 fn show_pip_canvas(
     ui: &mut Ui,
     pip_tex: &TextureHandle,
@@ -663,7 +721,8 @@ fn show_pip_canvas(
         return;
     }
 
-    let max_pip = main_rect.size() * 0.24;
+    let frac = state.pip_scale_frac.clamp(0.12, 0.50);
+    let max_pip = main_rect.size() * frac;
     let scale = (max_pip.x / pip_tex_size.x)
         .min(max_pip.y / pip_tex_size.y)
         .max(0.01);
@@ -686,12 +745,34 @@ fn show_pip_canvas(
         pip_rect,
         Image::new((pip_tex.id(), pip_size)).sense(egui::Sense::click_and_drag()),
     );
+    let pip_drag_id = pip_resp.id.with("pip_drag_mode");
+
+    if pip_resp.drag_started() {
+        let origin = ui
+            .input(|i| i.pointer.press_origin())
+            .or_else(|| pip_resp.interact_pointer_pos());
+        let mode = origin
+            .and_then(|pos| pip_hit_edges(pos, pip_rect))
+            .unwrap_or(PipDragMode::Move);
+        ui.data_mut(|d| d.insert_temp(pip_drag_id, mode));
+    }
+
+    let active_mode = ui
+        .data(|d| d.get_temp::<PipDragMode>(pip_drag_id))
+        .unwrap_or_else(|| {
+            pip_resp
+                .hover_pos()
+                .and_then(|pos| pip_hit_edges(pos, pip_rect))
+                .unwrap_or(PipDragMode::Move)
+        });
 
     let border_color = if pip_resp.dragged() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        ui.ctx()
+            .set_cursor_icon(pip_cursor_for_mode(active_mode, true));
         egui::Color32::from_rgba_unmultiplied(255, 255, 255, 255)
     } else if pip_resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        ui.ctx()
+            .set_cursor_icon(pip_cursor_for_mode(active_mode, false));
         egui::Color32::from_rgba_unmultiplied(255, 255, 255, 230)
     } else {
         egui::Color32::from_rgba_unmultiplied(200, 200, 200, 170)
@@ -706,14 +787,56 @@ fn show_pip_canvas(
         state.settings_open = !state.settings_open;
     } else if pip_resp.dragged() {
         let delta = pip_resp.drag_delta();
-        if travel_x > 0.0 {
-            state.pip_pos_norm[0] = (state.pip_pos_norm[0] + delta.x / travel_x).clamp(0.0, 1.0);
-        }
-        if travel_y > 0.0 {
-            state.pip_pos_norm[1] = (state.pip_pos_norm[1] + delta.y / travel_y).clamp(0.0, 1.0);
+        match active_mode {
+            PipDragMode::Move => {
+                if travel_x > 0.0 {
+                    state.pip_pos_norm[0] =
+                        (state.pip_pos_norm[0] + delta.x / travel_x).clamp(0.0, 1.0);
+                }
+                if travel_y > 0.0 {
+                    state.pip_pos_norm[1] =
+                        (state.pip_pos_norm[1] + delta.y / travel_y).clamp(0.0, 1.0);
+                }
+            }
+            PipDragMode::Resize {
+                left,
+                right,
+                top,
+                bottom,
+            } => {
+                let dx = if left {
+                    -delta.x
+                } else if right {
+                    delta.x
+                } else {
+                    0.0
+                };
+                let dy = if top {
+                    -delta.y
+                } else if bottom {
+                    delta.y
+                } else {
+                    0.0
+                };
+                let size_delta = if (left || right) && (top || bottom) {
+                    0.5 * (dx + dy)
+                } else if left || right {
+                    dx
+                } else {
+                    dy
+                };
+                let base_dim = main_rect.width().min(main_rect.height()).max(1.0);
+                state.pip_scale_frac =
+                    (state.pip_scale_frac + size_delta / base_dim).clamp(0.12, 0.50);
+            }
         }
     } else if pip_resp.clicked() {
+        ui.data_mut(|d| d.remove::<PipDragMode>(pip_drag_id));
         state.toggle_orbit_canvas_view();
+    }
+
+    if pip_resp.drag_stopped() {
+        ui.data_mut(|d| d.remove::<PipDragMode>(pip_drag_id));
     }
 }
 

@@ -150,6 +150,7 @@ pub struct AppState {
     pub settings_open: bool,
     pub show_pip_canvas: bool,
     pub pip_pos_norm: [f32; 2],
+    pub pip_scale_frac: f32,
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
@@ -176,6 +177,7 @@ impl Default for AppState {
             settings_open: false,
             show_pip_canvas: true,
             pip_pos_norm: [1.0, 1.0],
+            pip_scale_frac: 0.24,
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }
