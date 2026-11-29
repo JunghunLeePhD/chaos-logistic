@@ -1,7 +1,7 @@
 //! Dedicated Settings window containing Colors and PPM Export controls.
 
 use super::controls::orbit_range_slider;
-use super::state::{AppState, ExportStatus, FpsOption, GuiMode};
+use super::state::{AppState, ExportStatus, FpsOption, GuiMode, PRESETS};
 use super::viewport::CanvasViewport;
 use crate::render::{Color, Palette};
 use egui::{CollapsingHeader, ProgressBar, Slider, Ui};
@@ -41,6 +41,18 @@ fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
     CollapsingHeader::new("Simulation")
         .default_open(true)
         .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (idx, preset) in PRESETS.iter().enumerate() {
+                    if ui
+                        .selectable_label(state.selected_preset == Some(idx), preset.name)
+                        .clicked()
+                    {
+                        state.apply_preset_index(idx);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+
             let mut changed = false;
             if ui
                 .horizontal(|ui| {
@@ -64,27 +76,6 @@ fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
                 &mut state.params.iterations,
                 state.max_orbit_steps,
             );
-
-            ui.horizontal(|ui| {
-                ui.label("Orbit display:");
-                if ui.selectable_label(state.orbit_tail_only, "Last").clicked() {
-                    state.orbit_tail_only = true;
-                    changed = true;
-                }
-                if state.orbit_tail_only {
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(&mut state.orbit_tail_len)
-                                .range(1..=100_000)
-                                .speed(5.0),
-                        )
-                        .changed();
-                }
-                if ui.selectable_label(!state.orbit_tail_only, "Full").clicked() {
-                    state.orbit_tail_only = false;
-                    changed = true;
-                }
-            });
 
             if state.mode == GuiMode::BifurcationGrowth {
                 changed |= ui
@@ -113,8 +104,9 @@ fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
                 ui.checkbox(&mut state.looping, "Loop");
                 ui.separator();
                 ui.label("FPS:");
+                ui.add(egui::DragValue::new(&mut state.fps).range(1..=300).speed(1.0));
                 for opt in FpsOption::ALL {
-                    ui.selectable_value(&mut state.fps, opt, opt.label());
+                    ui.selectable_value(&mut state.fps, opt.as_u32(), opt.label());
                 }
             });
         });

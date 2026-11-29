@@ -68,12 +68,17 @@ impl FpsOption {
     pub const ALL: [Self; 3] = [Self::Fps30, Self::Fps60, Self::Fps120];
 
     #[must_use]
-    pub const fn as_f64(self) -> f64 {
+    pub const fn as_u32(self) -> u32 {
         match self {
-            Self::Fps30 => 30.0,
-            Self::Fps60 => 60.0,
-            Self::Fps120 => 120.0,
+            Self::Fps30 => 30,
+            Self::Fps60 => 60,
+            Self::Fps120 => 120,
         }
+    }
+
+    #[must_use]
+    pub const fn as_f64(self) -> f64 {
+        self.as_u32() as f64
     }
 
     #[must_use]
@@ -124,14 +129,12 @@ pub struct AppState {
     pub selected_preset: Option<usize>,
     pub params: SceneParams,
     pub max_orbit_steps: usize,
-    pub orbit_tail_only: bool,
-    pub orbit_tail_len: usize,
     pub palette: Palette,
     pub playing: bool,
     pub x0_locked: bool,
     pub looping: bool,
     pub frame: usize,
-    pub fps: FpsOption,
+    pub fps: u32,
     pub last_tick: Option<Instant>,
     pub output_dir: String,
     pub dirty: bool,
@@ -149,14 +152,12 @@ impl Default for AppState {
                 ..SceneParams::default()
             },
             max_orbit_steps: 10_000,
-            orbit_tail_only: true,
-            orbit_tail_len: 100,
             palette: Palette::default(),
             playing: false,
             x0_locked: false,
             looping: true,
             frame: 999,
-            fps: FpsOption::Fps30,
+            fps: FpsOption::Fps30.as_u32(),
             last_tick: None,
             output_dir: String::from("output"),
             dirty: true,
@@ -237,32 +238,6 @@ impl AppState {
         }
     }
 
-    /// Returns `(skip, iterations)` for the bifurcation diagram, applying `orbit_tail_len`
-    /// when `orbit_tail_only` is enabled.
-    #[must_use]
-    pub fn bifurcation_skip_and_iterations(&self) -> (usize, usize) {
-        if self.orbit_tail_only {
-            let tail = self.orbit_tail_len.max(1);
-            let eff_iter = self.params.iterations.min(tail);
-            let eff_skip = self.params.skip_transient + self.params.iterations.saturating_sub(tail);
-            (eff_skip, eff_iter)
-        } else {
-            (self.params.skip_transient, self.params.iterations)
-        }
-    }
-
-    /// Returns the `(start_idx, end_idx)` slice bounds for Cobweb rendering at `self.frame`.
-    #[must_use]
-    pub fn cobweb_slice_bounds(&self, orb_len: usize) -> (usize, usize) {
-        let end_idx = (self.frame + 1).min(orb_len.saturating_sub(1));
-        let start_idx = if self.orbit_tail_only {
-            end_idx.saturating_sub(self.orbit_tail_len.max(1))
-        } else {
-            0
-        };
-        (start_idx, end_idx)
-    }
-
     /// Clamps `frame` into `0..=max_frame()`.
     pub fn clamp_frame(&mut self) {
         self.frame = self.frame.min(self.max_frame());
@@ -282,7 +257,7 @@ impl AppState {
         self.x0_locked = !self.x0_locked;
     }
 
-    /// Toggles animation playback on double-click, resetting to frame 0 if at the end.
+    /// Toggles animation playback on click, resetting to frame 0 if at the end.
     pub fn toggle_playback(&mut self) {
         self.playing = !self.playing;
         if self.playing {
@@ -314,6 +289,29 @@ impl AppState {
         }
     }
 
+    /// Adjusts playback FPS by `delta`, clamped to `1..=300`.
+    pub fn adjust_fps(&mut self, delta: i32) {
+        self.fps = (self.fps as i32 + delta).clamp(1, 300) as u32;
+    }
+
+    /// Adjusts `params.iterations` by `delta` within `1..=(max_orbit_steps - skip_transient)`.
+    pub fn adjust_orbit_iterations(&mut self, delta: i32) {
+        let was_at_end = self.frame >= self.max_frame();
+        let max_steps = self.max_orbit_steps.max(1);
+        let skip = self.params.skip_transient.min(max_steps - 1);
+        let max_iter = (max_steps - skip) as i32;
+        let next = (self.params.iterations as i32 + delta).clamp(1, max_iter) as usize;
+        if next != self.params.iterations {
+            self.params.iterations = next;
+            if was_at_end {
+                self.frame = self.max_frame();
+            } else {
+                self.clamp_frame();
+            }
+            self.dirty = true;
+        }
+    }
+
     /// Steps the current frame by `delta` (wrapping if `looping` is enabled).
     pub fn step_frame(&mut self, delta: isize) {
         let max_f = self.max_frame();
@@ -338,7 +336,7 @@ impl AppState {
             self.last_tick = None;
             return;
         }
-        let frame_secs = 1.0 / self.fps.as_f64();
+        let frame_secs = 1.0 / f64::from(self.fps.clamp(1, 300));
         let Some(prev) = self.last_tick else {
             self.last_tick = Some(now);
             return;
@@ -533,13 +531,34 @@ mod tests {
             [30.0, 60.0, 120.0]
         );
         let mut state = AppState::default();
-        state.fps = FpsOption::Fps60;
+        state.fps = FpsOption::Fps60.as_u32();
         state.playing = true;
         state.frame = 0;
         let t0 = Instant::now();
         state.advance_playback(t0);
         state.advance_playback(t0 + std::time::Duration::from_millis(20));
         assert_eq!(state.frame, 1);
+
+        state.adjust_fps(500);
+        assert_eq!(state.fps, 300);
+        state.adjust_fps(-500);
+        assert_eq!(state.fps, 1);
+    }
+
+    #[test]
+    fn adjust_orbit_iterations_clamps_and_updates_frame() {
+        let mut state = AppState::default();
+        assert_eq!(state.params.iterations, 1000);
+        assert_eq!(state.frame, 999);
+
+        state.adjust_orbit_iterations(250);
+        assert_eq!(state.params.iterations, 1250);
+        assert_eq!(state.frame, 1249);
+        assert!(state.dirty);
+
+        state.adjust_orbit_iterations(-5000);
+        assert_eq!(state.params.iterations, 1);
+        assert_eq!(state.frame, 0);
     }
 
     #[test]

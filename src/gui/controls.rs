@@ -1,6 +1,6 @@
 //! Horizontal top control panel widgets for the interactive GUI.
 
-use super::state::{AppState, PRESETS};
+use super::state::AppState;
 use egui::Ui;
 
 /// Renders the horizontal top control panel.
@@ -28,23 +28,6 @@ pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
         );
         if settings_resp.clicked() {
             state.settings_open = !state.settings_open;
-        }
-
-        ui.separator();
-
-        show_presets_section(ui, state);
-    });
-}
-
-fn show_presets_section(ui: &mut Ui, state: &mut AppState) {
-    ui.horizontal_wrapped(|ui| {
-        for (idx, preset) in PRESETS.iter().enumerate() {
-            if ui
-                .selectable_label(state.selected_preset == Some(idx), preset.name)
-                .clicked()
-            {
-                state.apply_preset_index(idx);
-            }
         }
     });
 }

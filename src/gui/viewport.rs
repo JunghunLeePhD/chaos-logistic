@@ -1,15 +1,16 @@
 //! Texture upload cache, aspect-preserving canvas display, and bottom status bar.
 
 use super::state::{AppState, GuiMode};
-use crate::animation::scene::render_bifurcation;
+use crate::animation::scene::{render_bifurcation, render_cobweb};
 use crate::animation::{render_frame, Mode};
-use crate::math::{make_logistic_map, orbit};
-use crate::render::{draw_cobweb, draw_diagonal, draw_function, Canvas, Palette};
+use crate::math::make_logistic_map;
+use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CanvasDragMode {
     InitialPoint,
+    LogisticCurve,
     Playback,
 }
 
@@ -18,6 +19,7 @@ struct CanvasDragState {
     mode: CanvasDragMode,
     was_playing: bool,
     accum_dx: f32,
+    accum_dy: f32,
     did_drag: bool,
 }
 
@@ -26,6 +28,24 @@ struct CanvasDragState {
 pub fn is_near_initial_point(cursor_x: f32, rect: egui::Rect, x0: f64) -> bool {
     let x0_px = rect.left() + (x0.clamp(0.0, 1.0) as f32) * rect.width();
     (cursor_x - x0_px).abs() <= 12.0
+}
+
+/// Returns `true` if `pos` is within the grab radius of the logistic curve `y = r * x * (1 - x)` on `rect`.
+#[must_use]
+pub fn is_near_logistic_curve(pos: egui::Pos2, rect: egui::Rect, r: f64) -> bool {
+    if rect.width() <= 0.0 || rect.height() <= 0.0 {
+        return false;
+    }
+    let x = f64::from((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+    if !(0.05..=0.95).contains(&x) {
+        return false;
+    }
+    let y = r * x * (1.0 - x);
+    if !(0.0..=1.0).contains(&y) {
+        return false;
+    }
+    let curve_py = rect.bottom() - (y as f32) * rect.height();
+    (pos.y - curve_py).abs() <= 12.0
 }
 
 fn handle_canvas_interaction(
@@ -37,13 +57,17 @@ fn handle_canvas_interaction(
     let drag_id = resp.id.with("canvas_drag_state");
 
     if resp.drag_started() {
+        let pointer_pos = resp.interact_pointer_pos();
         let near_x0 = allow_initial_point_drag
-            && resp
-                .interact_pointer_pos()
-                .is_some_and(|pos| is_near_initial_point(pos.x, resp.rect, state.params.x0));
+            && pointer_pos.is_some_and(|pos| is_near_initial_point(pos.x, resp.rect, state.params.x0));
+        let near_curve = allow_initial_point_drag
+            && !near_x0
+            && pointer_pos.is_some_and(|pos| is_near_logistic_curve(pos, resp.rect, state.params.r));
 
         let mode = if near_x0 {
             CanvasDragMode::InitialPoint
+        } else if near_curve {
+            CanvasDragMode::LogisticCurve
         } else {
             CanvasDragMode::Playback
         };
@@ -52,6 +76,7 @@ fn handle_canvas_interaction(
             mode,
             was_playing: state.playing,
             accum_dx: 0.0,
+            accum_dy: 0.0,
             did_drag: false,
         };
         ui.data_mut(|d| d.insert_temp(drag_id, drag_state));
@@ -72,11 +97,21 @@ fn handle_canvas_interaction(
                         state.set_x0_from_cursor(x0);
                     }
                 }
-                CanvasDragMode::Playback => {
-                    let dx = resp.drag_delta().x;
-                    if dx.abs() > 0.0 {
+                CanvasDragMode::LogisticCurve => {
+                    let dy = resp.drag_delta().y;
+                    if dy.abs() > 0.0 && resp.rect.height() > 0.0 {
                         s.did_drag = true;
-                        s.accum_dx += dx;
+                        let r_delta = f64::from(-dy / resp.rect.height()) * 4.0;
+                        state.set_r_from_cursor(state.params.r + r_delta);
+                        ui.data_mut(|d| d.insert_temp(drag_id, s));
+                    }
+                }
+                CanvasDragMode::Playback => {
+                    let delta = resp.drag_delta();
+                    let mut updated = false;
+                    if delta.x.abs() > 0.0 {
+                        s.did_drag = true;
+                        s.accum_dx += delta.x;
 
                         let max_f = state.max_frame().max(1) as f32;
                         let px_per_frame = (resp.rect.width() / max_f).clamp(1.0, 8.0);
@@ -85,6 +120,22 @@ fn handle_canvas_interaction(
                             s.accum_dx -= (steps as f32) * px_per_frame;
                             state.scrub_frame(steps);
                         }
+                        updated = true;
+                    }
+                    if delta.y.abs() > 0.0 {
+                        s.did_drag = true;
+                        // Screen y increases downward: dragging up (-delta.y > 0) increases orbit steps.
+                        s.accum_dy += -delta.y;
+
+                        let px_per_step = 0.5_f32;
+                        let iter_delta = (s.accum_dy / px_per_step).trunc() as i32;
+                        if iter_delta != 0 {
+                            s.accum_dy -= (iter_delta as f32) * px_per_step;
+                            state.adjust_orbit_iterations(iter_delta);
+                        }
+                        updated = true;
+                    }
+                    if updated {
                         ui.data_mut(|d| d.insert_temp(drag_id, s));
                     }
                 }
@@ -92,21 +143,19 @@ fn handle_canvas_interaction(
         }
     }
 
-    if resp.double_clicked() {
+    if resp.clicked() {
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
-        if let Some(s) = drag_state {
-            state.playing = s.was_playing;
-        }
-        state.toggle_playback();
-    } else if resp.clicked() {
-        let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
-        ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
-        if let Some(s) = drag_state {
-            if s.mode == CanvasDragMode::Playback && !s.did_drag {
+        let is_playback = drag_state.is_none_or(|s| s.mode == CanvasDragMode::Playback);
+        let did_drag = drag_state.is_some_and(|s| s.did_drag);
+        if is_playback {
+            if let Some(s) = drag_state {
                 state.playing = s.was_playing;
+            }
+            if did_drag {
                 state.last_tick = None;
-                state.toggle_x0_lock();
+            } else {
+                state.toggle_playback();
             }
         }
     } else if resp.drag_stopped() {
@@ -180,8 +229,6 @@ struct BifurcationCacheKey {
     r_end_bits: u64,
     iterations: usize,
     skip_transient: usize,
-    orbit_tail_only: bool,
-    orbit_tail_len: usize,
     palette: Palette,
 }
 
@@ -195,8 +242,6 @@ impl BifurcationCacheKey {
             r_end_bits: state.params.r_end.to_bits(),
             iterations: state.params.iterations,
             skip_transient: state.params.skip_transient,
-            orbit_tail_only: state.orbit_tail_only,
-            orbit_tail_len: state.orbit_tail_len,
             palette: state.palette,
         }
     }
@@ -236,32 +281,21 @@ impl CanvasViewport {
         match state.mode {
             GuiMode::OrbitTrace => {
                 let map = make_logistic_map(state.params.r);
-                let orb = orbit(
+                let cobweb = render_cobweb(
+                    state.params.width,
+                    state.params.height,
                     &map,
                     state.params.x0,
                     state.params.iterations,
                     state.params.skip_transient,
+                    state.frame + 1,
+                    &state.palette,
                 );
-                let (start_idx, end_idx) = state.cobweb_slice_bounds(orb.len());
-                let mut cobweb = Canvas::new(state.params.width, state.params.height);
-                cobweb.fill(state.palette.background);
-                draw_diagonal(&mut cobweb, state.palette.guide);
-                draw_function(&mut cobweb, |x| map.eval(x), state.palette.curve);
-                if end_idx > start_idx {
-                    draw_cobweb(
-                        &mut cobweb,
-                        &orb[start_idx..=end_idx],
-                        end_idx - start_idx,
-                        state.palette.orbit_start,
-                        state.palette.orbit_end,
-                    );
-                }
                 upload_texture(ctx, &mut self.primary_texture, "chaos_canvas", &cobweb);
                 self.primary_canvas = Some(cobweb);
 
                 let bif_key = BifurcationCacheKey::from_state(state);
                 if self.bifurcation_key.as_ref() != Some(&bif_key) || self.bifurcation_texture.is_none() {
-                    let (bif_skip, bif_iter) = state.bifurcation_skip_and_iterations();
                     let bif = render_bifurcation(
                         state.params.width,
                         state.params.height,
@@ -270,8 +304,8 @@ impl CanvasViewport {
                         state.params.r_start,
                         state.params.r_end,
                         state.params.height,
-                        bif_iter,
-                        bif_skip,
+                        state.params.iterations,
+                        state.params.skip_transient,
                         &state.palette,
                     );
                     upload_texture(ctx, &mut self.bifurcation_texture, "chaos_bifurcation_canvas", &bif);
@@ -362,8 +396,14 @@ impl CanvasViewport {
                             .is_some_and(|pos| {
                                 is_near_initial_point(pos.x, cobweb_resp.rect, state.params.x0)
                             });
+                        let near_curve = !near_x0
+                            && cobweb_resp.hover_pos().is_some_and(|pos| {
+                                is_near_logistic_curve(pos, cobweb_resp.rect, state.params.r)
+                            });
                         if near_x0 {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                        } else if near_curve {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
                         }
                         handle_canvas_interaction(ui, &cobweb_resp, state, true);
 
@@ -581,6 +621,14 @@ pub fn show_status_bar(ui: &mut Ui, state: &AppState) {
         }
         ui.separator();
         ui.label(format!("frame {}/{}", state.frame, max_f));
+        ui.separator();
+        ui.label(format!(
+            "Orbit steps: {}..{}",
+            state.params.skip_transient,
+            state.params.skip_transient + state.params.iterations
+        ));
+        ui.separator();
+        ui.label(format!("{} fps", state.fps));
         ui.separator();
         ui.label(format!("orbit tail: [{tail}]"));
         ui.separator();

@@ -75,7 +75,7 @@ mod tests {
     use crate::gui::state::GuiMode;
     use crate::gui::viewport::{
         bifurcation_r_from_cursor, cobweb_x_from_cursor, is_near_bifurcation_r,
-        is_near_initial_point,
+        is_near_initial_point, is_near_logistic_curve,
     };
 
     #[test]
@@ -122,6 +122,10 @@ mod tests {
         assert!(is_near_initial_point(210.0, rect, 0.5));
         assert!(!is_near_initial_point(230.0, rect, 0.5));
 
+        // For r=3.2 at x=0.5 (x=200), y = 3.2 * 0.25 = 0.8 -> py = 250 - 0.8 * 200 = 90.
+        assert!(is_near_logistic_curve(egui::pos2(200.0, 90.0), rect, 3.2));
+        assert!(!is_near_logistic_curve(egui::pos2(200.0, 150.0), rect, 3.2));
+
         let mut state = AppState::default();
         state.set_x0_from_cursor(0.35);
         assert!((state.params.x0 - 0.35).abs() < 1e-12);
@@ -146,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn canvas_double_click_toggles_playback() {
+    fn canvas_single_click_toggles_playback_in_egui() {
         let mut state = AppState::default();
         state.toggle_playback();
         assert!(state.playing);
@@ -154,19 +158,44 @@ mod tests {
 
         state.toggle_playback();
         assert!(!state.playing);
-    }
 
-    #[test]
-    fn orbit_tail_window_defaults_to_last_100_and_supports_full() {
-        let mut state = AppState::default();
-        assert!(state.orbit_tail_only);
-        assert_eq!(state.orbit_tail_len, 100);
-        assert_eq!(state.bifurcation_skip_and_iterations(), (900, 100));
-        assert_eq!(state.cobweb_slice_bounds(1001), (900, 1000));
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
 
-        state.orbit_tail_only = false;
-        assert_eq!(state.bifurcation_skip_and_iterations(), (0, 1000));
-        assert_eq!(state.cobweb_slice_bounds(1001), (0, 1000));
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        assert!(!app.state.playing);
+
+        // Click on the left Cobweb canvas (away from x0=0.5 center at ~244).
+        let click_pos = egui::pos2(160.0, 320.0);
+        input.events = vec![
+            egui::Event::PointerMoved(click_pos),
+            egui::Event::PointerButton {
+                pos: click_pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerButton {
+            pos: click_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }];
+        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
+        assert!(app.state.playing);
     }
 
     #[test]
