@@ -104,108 +104,63 @@ where
     }
 }
 
+impl BatchConfig {
+    /// Builds baseline [`SceneParams`] from the configured dimensions.
+    #[must_use]
+    pub fn base_params(&self) -> SceneParams {
+        SceneParams {
+            width: self.width,
+            height: self.height,
+            strip_height: self.strip_height,
+            ..SceneParams::default()
+        }
+    }
+
+    /// Constructs the 7 standard batch `(Mode, SceneParams)` jobs.
+    #[must_use]
+    pub fn jobs(&self) -> [(Mode, SceneParams); 7] {
+        let trace = SceneParams {
+            r: 3.9,
+            x0: 0.5,
+            iterations: self.trace_iterations,
+            ..self.base_params()
+        };
+        let r_sweep = SceneParams {
+            x0: 0.5,
+            r_start: 1.0,
+            r_end: 4.0,
+            iterations: self.sweep_iterations,
+            total_frames: self.sweep_frames,
+            ..self.base_params()
+        };
+        let x_sweep = SceneParams {
+            r: 3.2,
+            x_start: 0.0,
+            x_end: 1.0,
+            iterations: self.sweep_iterations,
+            total_frames: self.sweep_frames,
+            ..self.base_params()
+        };
+
+        [
+            (Mode::StripTrace, trace.clone()),
+            (Mode::CobwebTrace, trace),
+            (Mode::CobwebParameterSweep, r_sweep.clone()),
+            (Mode::StripParameterSweep, r_sweep.clone()),
+            (Mode::BifurcationGrowth, r_sweep),
+            (Mode::CobwebInitialSweep, x_sweep.clone()),
+            (Mode::StripInitialSweep, x_sweep),
+        ]
+    }
+}
+
 /// Generates all 7 PPM sequences matching the original C++ pipeline and returns `ffmpeg` commands.
 pub fn run_all_batches(
     config: &BatchConfig,
     palette: &Palette,
     progress: Option<ProgressFn>,
 ) -> io::Result<Vec<String>> {
-    let jobs: [(Mode, SceneParams); 7] = [
-        (
-            Mode::StripTrace,
-            SceneParams {
-                width: config.width,
-                height: config.height,
-                strip_height: config.strip_height,
-                r: 3.9,
-                x0: 0.5,
-                iterations: config.trace_iterations,
-                ..SceneParams::default()
-            },
-        ),
-        (
-            Mode::CobwebTrace,
-            SceneParams {
-                width: config.width,
-                height: config.height,
-                strip_height: config.strip_height,
-                r: 3.9,
-                x0: 0.5,
-                iterations: config.trace_iterations,
-                ..SceneParams::default()
-            },
-        ),
-        (
-            Mode::CobwebParameterSweep,
-            SceneParams {
-                width: config.width,
-                height: config.height,
-                strip_height: config.strip_height,
-                x0: 0.5,
-                r_start: 1.0,
-                r_end: 4.0,
-                iterations: config.sweep_iterations,
-                total_frames: config.sweep_frames,
-                ..SceneParams::default()
-            },
-        ),
-        (
-            Mode::StripParameterSweep,
-            SceneParams {
-                width: config.width,
-                height: config.height,
-                strip_height: config.strip_height,
-                x0: 0.5,
-                r_start: 1.0,
-                r_end: 4.0,
-                iterations: config.sweep_iterations,
-                total_frames: config.sweep_frames,
-                ..SceneParams::default()
-            },
-        ),
-        (
-            Mode::BifurcationGrowth,
-            SceneParams {
-                width: config.width,
-                height: config.height,
-                strip_height: config.strip_height,
-                x0: 0.5,
-                r_start: 1.0,
-                r_end: 4.0,
-                iterations: config.sweep_iterations,
-                total_frames: config.sweep_frames,
-                ..SceneParams::default()
-            },
-        ),
-        (
-            Mode::CobwebInitialSweep,
-            SceneParams {
-                width: config.width,
-                height: config.height,
-                strip_height: config.strip_height,
-                r: 3.2,
-                x_start: 0.0,
-                x_end: 1.0,
-                iterations: config.sweep_iterations,
-                total_frames: config.sweep_frames,
-                ..SceneParams::default()
-            },
-        ),
-        (
-            Mode::StripInitialSweep,
-            SceneParams {
-                width: config.width,
-                height: config.height,
-                strip_height: config.strip_height,
-                r: 3.2,
-                x_start: 0.0,
-                x_end: 1.0,
-                iterations: config.sweep_iterations,
-                total_frames: config.sweep_frames,
-                ..SceneParams::default()
-            },
-        ),
-    ];
+    let jobs = config.jobs();
 
     let total_jobs = jobs.len();
     let mut commands = Vec::with_capacity(total_jobs);
