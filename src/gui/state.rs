@@ -287,7 +287,7 @@ impl AppState {
         self.x0_locked = !self.x0_locked;
     }
 
-    /// Toggles animation playback on double-click, resetting to frame 0 if at the end.
+    /// Toggles animation playback on click, resetting to frame 0 if at the end.
     pub fn toggle_playback(&mut self) {
         self.playing = !self.playing;
         if self.playing {
