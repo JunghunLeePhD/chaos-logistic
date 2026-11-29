@@ -113,8 +113,9 @@ fn show_playback_section(ui: &mut Ui, state: &mut AppState) {
                 ui.checkbox(&mut state.looping, "Loop");
                 ui.separator();
                 ui.label("FPS:");
+                ui.add(egui::DragValue::new(&mut state.fps).range(1..=300).speed(1.0));
                 for opt in FpsOption::ALL {
-                    ui.selectable_value(&mut state.fps, opt, opt.label());
+                    ui.selectable_value(&mut state.fps, opt.as_u32(), opt.label());
                 }
             });
         });

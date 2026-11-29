@@ -68,12 +68,17 @@ impl FpsOption {
     pub const ALL: [Self; 3] = [Self::Fps30, Self::Fps60, Self::Fps120];
 
     #[must_use]
-    pub const fn as_f64(self) -> f64 {
+    pub const fn as_u32(self) -> u32 {
         match self {
-            Self::Fps30 => 30.0,
-            Self::Fps60 => 60.0,
-            Self::Fps120 => 120.0,
+            Self::Fps30 => 30,
+            Self::Fps60 => 60,
+            Self::Fps120 => 120,
         }
+    }
+
+    #[must_use]
+    pub const fn as_f64(self) -> f64 {
+        self.as_u32() as f64
     }
 
     #[must_use]
@@ -131,7 +136,7 @@ pub struct AppState {
     pub x0_locked: bool,
     pub looping: bool,
     pub frame: usize,
-    pub fps: FpsOption,
+    pub fps: u32,
     pub last_tick: Option<Instant>,
     pub output_dir: String,
     pub dirty: bool,
@@ -156,7 +161,7 @@ impl Default for AppState {
             x0_locked: false,
             looping: true,
             frame: 999,
-            fps: FpsOption::Fps30,
+            fps: FpsOption::Fps30.as_u32(),
             last_tick: None,
             output_dir: String::from("output"),
             dirty: true,
@@ -314,6 +319,11 @@ impl AppState {
         }
     }
 
+    /// Adjusts playback FPS by `delta`, clamped to `1..=300`.
+    pub fn adjust_fps(&mut self, delta: i32) {
+        self.fps = (self.fps as i32 + delta).clamp(1, 300) as u32;
+    }
+
     /// Steps the current frame by `delta` (wrapping if `looping` is enabled).
     pub fn step_frame(&mut self, delta: isize) {
         let max_f = self.max_frame();
@@ -338,7 +348,7 @@ impl AppState {
             self.last_tick = None;
             return;
         }
-        let frame_secs = 1.0 / self.fps.as_f64();
+        let frame_secs = 1.0 / f64::from(self.fps.clamp(1, 300));
         let Some(prev) = self.last_tick else {
             self.last_tick = Some(now);
             return;
@@ -533,13 +543,18 @@ mod tests {
             [30.0, 60.0, 120.0]
         );
         let mut state = AppState::default();
-        state.fps = FpsOption::Fps60;
+        state.fps = FpsOption::Fps60.as_u32();
         state.playing = true;
         state.frame = 0;
         let t0 = Instant::now();
         state.advance_playback(t0);
         state.advance_playback(t0 + std::time::Duration::from_millis(20));
         assert_eq!(state.frame, 1);
+
+        state.adjust_fps(500);
+        assert_eq!(state.fps, 300);
+        state.adjust_fps(-500);
+        assert_eq!(state.fps, 1);
     }
 
     #[test]
