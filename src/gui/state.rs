@@ -20,6 +20,14 @@ pub enum GuiMode {
     BifurcationGrowth,
 }
 
+/// Active single-canvas view shown in [`GuiMode::OrbitTrace`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OrbitCanvasView {
+    #[default]
+    Cobweb,
+    Bifurcation,
+}
+
 impl GuiMode {
     pub const ALL: [Self; 2] = [Self::OrbitTrace, Self::BifurcationGrowth];
 
@@ -126,6 +134,7 @@ pub enum ExportStatus {
 /// Complete state of the interactive Chaos Logistic GUI.
 pub struct AppState {
     pub mode: GuiMode,
+    pub orbit_canvas_view: OrbitCanvasView,
     pub selected_preset: Option<usize>,
     pub params: SceneParams,
     pub max_orbit_steps: usize,
@@ -139,6 +148,11 @@ pub struct AppState {
     pub output_dir: String,
     pub dirty: bool,
     pub settings_open: bool,
+    pub show_pip_canvas: bool,
+    pub pip_pos_norm: [f32; 2],
+    pub pip_scale_frac: f32,
+    pub main_canvas_scale: [f32; 2],
+    pub main_canvas_pos_norm: [f32; 2],
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
@@ -146,6 +160,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             mode: GuiMode::OrbitTrace,
+            orbit_canvas_view: OrbitCanvasView::Cobweb,
             selected_preset: Some(4),
             params: SceneParams {
                 iterations: 1000,
@@ -162,6 +177,11 @@ impl Default for AppState {
             output_dir: String::from("output"),
             dirty: true,
             settings_open: false,
+            show_pip_canvas: true,
+            pip_pos_norm: [1.0, 1.0],
+            pip_scale_frac: 0.24,
+            main_canvas_scale: [1.0, 1.0],
+            main_canvas_pos_norm: [0.5, 0.5],
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }
@@ -178,6 +198,25 @@ impl AppState {
             self.frame = self.max_frame();
             self.dirty = true;
         }
+    }
+
+    /// Toggles between Cobweb and Bifurcation views in [`GuiMode::OrbitTrace`].
+    pub fn toggle_orbit_canvas_view(&mut self) {
+        self.orbit_canvas_view = match self.orbit_canvas_view {
+            OrbitCanvasView::Cobweb => OrbitCanvasView::Bifurcation,
+            OrbitCanvasView::Bifurcation => OrbitCanvasView::Cobweb,
+        };
+    }
+
+    /// Resets main canvas dimensions, main canvas display scale, and small PiP canvas scale to their defaults.
+    pub fn reset_canvas_sizes(&mut self) {
+        let defaults = Self::default();
+        self.params.width = defaults.params.width;
+        self.params.height = defaults.params.height;
+        self.pip_scale_frac = defaults.pip_scale_frac;
+        self.main_canvas_scale = defaults.main_canvas_scale;
+        self.main_canvas_pos_norm = defaults.main_canvas_pos_norm;
+        self.dirty = true;
     }
 
     /// Applies a dynamical preset to `(r, x0)` by index.
@@ -498,7 +537,7 @@ impl AppState {
         let (r, x0) = self.effective_r_and_x0();
         let map = make_logistic_map(r);
         let orb = orbit(&map, x0, self.params.iterations.min(200), self.params.skip_transient);
-        let start = orb.len().saturating_sub(3);
+        let start = orb.len().saturating_sub(4);
         let tail: Vec<String> = orb[start..].iter().map(|v| format!("{v:.4}")).collect();
         tail.join(", ")
     }
@@ -587,5 +626,12 @@ mod tests {
 
         state.scrub_frame(5000);
         assert_eq!(state.frame, state.max_frame());
+    }
+
+    #[test]
+    fn orbit_tail_summary_shows_four_values() {
+        let state = AppState::default();
+        let summary = state.orbit_tail_summary();
+        assert_eq!(summary.split(", ").count(), 4);
     }
 }
