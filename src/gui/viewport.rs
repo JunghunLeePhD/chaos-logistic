@@ -8,7 +8,85 @@ use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RectEdges {
+    left: bool,
+    right: bool,
+    top: bool,
+    bottom: bool,
+}
+
+fn hit_rect_edges(pos: egui::Pos2, rect: egui::Rect, grab: f32) -> Option<RectEdges> {
+    let left = (pos.x - rect.left()).abs() <= grab;
+    let right = (pos.x - rect.right()).abs() <= grab;
+    let top = (pos.y - rect.top()).abs() <= grab;
+    let bottom = (pos.y - rect.bottom()).abs() <= grab;
+    if left || right || top || bottom {
+        Some(RectEdges {
+            left,
+            right,
+            top,
+            bottom,
+        })
+    } else {
+        None
+    }
+}
+
+fn resize_cursor_for_edges(edges: RectEdges) -> egui::CursorIcon {
+    match (edges.left || edges.right, edges.top || edges.bottom) {
+        (true, true) => {
+            if (edges.left && edges.top) || (edges.right && edges.bottom) {
+                egui::CursorIcon::ResizeNwSe
+            } else {
+                egui::CursorIcon::ResizeNeSw
+            }
+        }
+        (true, false) => egui::CursorIcon::ResizeHorizontal,
+        (false, true) => egui::CursorIcon::ResizeVertical,
+        (false, false) => egui::CursorIcon::Grab,
+    }
+}
+
+fn compute_main_draw_size(
+    tex_size: egui::Vec2,
+    avail: egui::Vec2,
+    scale_xy: [f32; 2],
+) -> (egui::Vec2, egui::Vec2) {
+    let fit_scale = (avail.x / tex_size.x).min(avail.y / tex_size.y).max(0.01);
+    let fit_size = tex_size * fit_scale;
+    let min_w = 120.0_f32.min(avail.x.max(1.0));
+    let min_h = 120.0_f32.min(avail.y.max(1.0));
+    let draw_size = egui::vec2(
+        (fit_size.x * scale_xy[0]).clamp(min_w, avail.x.max(min_w)),
+        (fit_size.y * scale_xy[1]).clamp(min_h, avail.y.max(min_h)),
+    );
+    (fit_size, draw_size)
+}
+
+fn apply_main_canvas_resize(
+    edges: RectEdges,
+    delta: egui::Vec2,
+    fit_size: egui::Vec2,
+    avail: egui::Vec2,
+    scale_xy: &mut [f32; 2],
+) {
+    let min_w = 120.0_f32.min(avail.x.max(1.0));
+    let min_h = 120.0_f32.min(avail.y.max(1.0));
+    if (edges.left || edges.right) && fit_size.x > 0.0 {
+        let dx = if edges.left { -delta.x } else { delta.x };
+        let new_w = (fit_size.x * scale_xy[0] + 2.0 * dx).clamp(min_w, avail.x.max(min_w));
+        scale_xy[0] = new_w / fit_size.x;
+    }
+    if (edges.top || edges.bottom) && fit_size.y > 0.0 {
+        let dy = if edges.top { -delta.y } else { delta.y };
+        let new_h = (fit_size.y * scale_xy[1] + 2.0 * dy).clamp(min_h, avail.y.max(min_h));
+        scale_xy[1] = new_h / fit_size.y;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CanvasDragMode {
+    Resize(RectEdges),
     InitialPoint,
     LogisticCurve,
     Playback,
@@ -53,6 +131,8 @@ fn handle_canvas_interaction(
     resp: &egui::Response,
     state: &mut AppState,
     allow_initial_point_drag: bool,
+    fit_size: egui::Vec2,
+    avail: egui::Vec2,
 ) {
     if resp.secondary_clicked() {
         state.settings_open = !state.settings_open;
@@ -61,14 +141,21 @@ fn handle_canvas_interaction(
     let drag_id = resp.id.with("canvas_drag_state");
 
     if resp.drag_started() {
-        let pointer_pos = resp.interact_pointer_pos();
+        let origin = ui
+            .input(|i| i.pointer.press_origin())
+            .or_else(|| resp.interact_pointer_pos());
+        let edge_hit = origin.and_then(|pos| hit_rect_edges(pos, resp.rect, 8.0));
         let near_x0 = allow_initial_point_drag
-            && pointer_pos.is_some_and(|pos| is_near_initial_point(pos.x, resp.rect, state.params.x0));
+            && edge_hit.is_none()
+            && origin.is_some_and(|pos| is_near_initial_point(pos.x, resp.rect, state.params.x0));
         let near_curve = allow_initial_point_drag
+            && edge_hit.is_none()
             && !near_x0
-            && pointer_pos.is_some_and(|pos| is_near_logistic_curve(pos, resp.rect, state.params.r));
+            && origin.is_some_and(|pos| is_near_logistic_curve(pos, resp.rect, state.params.r));
 
-        let mode = if near_x0 {
+        let mode = if let Some(edges) = edge_hit {
+            CanvasDragMode::Resize(edges)
+        } else if near_x0 {
             CanvasDragMode::InitialPoint
         } else if near_curve {
             CanvasDragMode::LogisticCurve
@@ -95,6 +182,16 @@ fn handle_canvas_interaction(
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         if let Some(mut s) = drag_state {
             match s.mode {
+                CanvasDragMode::Resize(edges) => {
+                    ui.ctx().set_cursor_icon(resize_cursor_for_edges(edges));
+                    apply_main_canvas_resize(
+                        edges,
+                        resp.drag_delta(),
+                        fit_size,
+                        avail,
+                        &mut state.main_canvas_scale,
+                    );
+                }
                 CanvasDragMode::InitialPoint => {
                     if let Some(pos) = resp.interact_pointer_pos() {
                         if resp.rect.contains(pos) {
@@ -226,6 +323,7 @@ pub fn is_near_bifurcation_r(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BifDragMode {
+    Resize(RectEdges),
     InitialPoint,
     ParameterR,
 }
@@ -380,12 +478,10 @@ impl CanvasViewport {
         match state.mode {
             GuiMode::OrbitTrace => match state.orbit_canvas_view {
                 OrbitCanvasView::Cobweb => {
-                    let scale = (avail.x / primary_size.x)
-                        .min(avail.y / primary_size.y)
-                        .max(0.01);
-                    let draw_size = primary_size * scale;
+                    let (fit_size, draw_size) =
+                        compute_main_draw_size(primary_size, avail, state.main_canvas_scale);
                     let main_rect = show_centered_canvas(ui, avail, draw_size, |ui| {
-                        show_cobweb_canvas(ui, primary_tex, draw_size, state)
+                        show_cobweb_canvas(ui, primary_tex, draw_size, fit_size, avail, state)
                     });
                     if state.show_pip_canvas {
                         if let Some(bif_tex) = &self.bifurcation_texture {
@@ -397,12 +493,12 @@ impl CanvasViewport {
                     if let Some(bif_tex) = &self.bifurcation_texture {
                         let bif_size = bif_tex.size_vec2();
                         if bif_size.x > 0.0 && bif_size.y > 0.0 {
-                            let scale = (avail.x / bif_size.x)
-                                .min(avail.y / bif_size.y)
-                                .max(0.01);
-                            let draw_size = bif_size * scale;
+                            let (fit_size, draw_size) =
+                                compute_main_draw_size(bif_size, avail, state.main_canvas_scale);
                             let main_rect = show_centered_canvas(ui, avail, draw_size, |ui| {
-                                show_bifurcation_canvas(ui, bif_tex, draw_size, state)
+                                show_bifurcation_canvas(
+                                    ui, bif_tex, draw_size, fit_size, avail, state,
+                                )
                             });
                             if state.show_pip_canvas {
                                 show_pip_canvas(ui, primary_tex, main_rect, ui.max_rect(), state);
@@ -412,17 +508,29 @@ impl CanvasViewport {
                 }
             },
             GuiMode::BifurcationGrowth => {
-                let scale = (avail.x / primary_size.x)
-                    .min(avail.y / primary_size.y)
-                    .max(0.01);
-                let draw_size = primary_size * scale;
+                let (fit_size, draw_size) =
+                    compute_main_draw_size(primary_size, avail, state.main_canvas_scale);
 
                 show_centered_canvas(ui, avail, draw_size, |ui| {
                     let resp = ui.add(
                         Image::new((primary_tex.id(), draw_size))
                             .sense(egui::Sense::click_and_drag()),
                     );
-                    handle_canvas_interaction(ui, &resp, state, false);
+                    if let Some(edges) = resp
+                        .hover_pos()
+                        .and_then(|pos| hit_rect_edges(pos, resp.rect, 8.0))
+                    {
+                        ui.ctx().set_cursor_icon(resize_cursor_for_edges(edges));
+                    }
+                    handle_canvas_interaction(ui, &resp, state, false, fit_size, avail);
+                    ui.painter().rect_stroke(
+                        resp.rect,
+                        0.0,
+                        egui::Stroke::new(
+                            1.0_f32,
+                            egui::Color32::from_rgba_unmultiplied(180, 180, 180, 90),
+                        ),
+                    );
                     resp.rect
                 });
             }
@@ -457,24 +565,46 @@ fn show_cobweb_canvas(
     ui: &mut Ui,
     primary_tex: &TextureHandle,
     draw_size: egui::Vec2,
+    fit_size: egui::Vec2,
+    avail: egui::Vec2,
     state: &mut AppState,
 ) -> egui::Rect {
     let cobweb_resp = ui.add(
         Image::new((primary_tex.id(), draw_size)).sense(egui::Sense::click_and_drag()),
     );
-    let near_x0 = cobweb_resp
+    let edge_hover = cobweb_resp
         .hover_pos()
-        .is_some_and(|pos| is_near_initial_point(pos.x, cobweb_resp.rect, state.params.x0));
-    let near_curve = !near_x0
+        .and_then(|pos| hit_rect_edges(pos, cobweb_resp.rect, 8.0));
+    let near_x0 = edge_hover.is_none()
+        && cobweb_resp
+            .hover_pos()
+            .is_some_and(|pos| is_near_initial_point(pos.x, cobweb_resp.rect, state.params.x0));
+    let near_curve = edge_hover.is_none()
+        && !near_x0
         && cobweb_resp
             .hover_pos()
             .is_some_and(|pos| is_near_logistic_curve(pos, cobweb_resp.rect, state.params.r));
-    if near_x0 {
+    if let Some(edges) = edge_hover {
+        ui.ctx().set_cursor_icon(resize_cursor_for_edges(edges));
+    } else if near_x0 {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     } else if near_curve {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
     }
-    handle_canvas_interaction(ui, &cobweb_resp, state, true);
+    handle_canvas_interaction(ui, &cobweb_resp, state, true, fit_size, avail);
+    ui.painter().rect_stroke(
+        cobweb_resp.rect,
+        0.0,
+        egui::Stroke::new(
+            1.0_f32,
+            egui::Color32::from_rgba_unmultiplied(
+                180,
+                180,
+                180,
+                if edge_hover.is_some() { 190 } else { 90 },
+            ),
+        ),
+    );
 
     let x0_clamped = state.params.x0.clamp(0.0, 1.0) as f32;
     let x0_px = cobweb_resp.rect.left() + x0_clamped * cobweb_resp.rect.width();
@@ -502,19 +632,29 @@ fn show_bifurcation_canvas(
     ui: &mut Ui,
     bif_tex: &TextureHandle,
     draw_size: egui::Vec2,
+    fit_size: egui::Vec2,
+    avail: egui::Vec2,
     state: &mut AppState,
 ) -> egui::Rect {
     let bif_resp =
         ui.add(Image::new((bif_tex.id(), draw_size)).sense(egui::Sense::click_and_drag()));
     let bif_drag_id = bif_resp.id.with("bif_drag_mode");
-    let near_x0_bif = bif_resp
+    let edge_hover = bif_resp
         .hover_pos()
-        .is_some_and(|pos| is_near_initial_point(pos.x, bif_resp.rect, state.params.x0));
+        .and_then(|pos| hit_rect_edges(pos, bif_resp.rect, 8.0));
+    let near_x0_bif = edge_hover.is_none()
+        && bif_resp
+            .hover_pos()
+            .is_some_and(|pos| is_near_initial_point(pos.x, bif_resp.rect, state.params.x0));
 
     if bif_resp.drag_started() {
-        let mode = bif_resp
-            .interact_pointer_pos()
-            .map_or(BifDragMode::ParameterR, |pos| {
+        let origin = ui
+            .input(|i| i.pointer.press_origin())
+            .or_else(|| bif_resp.interact_pointer_pos());
+        let mode = origin.map_or(BifDragMode::ParameterR, |pos| {
+            if let Some(edges) = hit_rect_edges(pos, bif_resp.rect, 8.0) {
+                BifDragMode::Resize(edges)
+            } else {
                 let near_x = is_near_initial_point(pos.x, bif_resp.rect, state.params.x0);
                 let near_r = is_near_bifurcation_r(
                     pos.y,
@@ -540,20 +680,26 @@ fn show_bifurcation_canvas(
                 } else {
                     BifDragMode::ParameterR
                 }
-            });
+            }
+        });
         ui.data_mut(|d| d.insert_temp(bif_drag_id, mode));
     }
 
     let active_bif_mode = ui
         .data(|d| d.get_temp::<BifDragMode>(bif_drag_id))
-        .unwrap_or(if near_x0_bif {
-            BifDragMode::InitialPoint
-        } else {
-            BifDragMode::ParameterR
+        .unwrap_or_else(|| {
+            if let Some(edges) = edge_hover {
+                BifDragMode::Resize(edges)
+            } else if near_x0_bif {
+                BifDragMode::InitialPoint
+            } else {
+                BifDragMode::ParameterR
+            }
         });
 
     if bif_resp.hovered() || bif_resp.dragged() {
         let icon = match active_bif_mode {
+            BifDragMode::Resize(edges) => resize_cursor_for_edges(edges),
             BifDragMode::InitialPoint => egui::CursorIcon::ResizeHorizontal,
             BifDragMode::ParameterR => egui::CursorIcon::ResizeVertical,
         };
@@ -565,21 +711,35 @@ fn show_bifurcation_canvas(
     }
 
     if bif_resp.dragged() {
-        if let Some(pos) = bif_resp.interact_pointer_pos() {
-            if bif_resp.rect.contains(pos) {
-                match active_bif_mode {
-                    BifDragMode::InitialPoint => {
-                        let x0 = cobweb_x_from_cursor(pos.x, bif_resp.rect);
-                        state.set_x0_from_cursor(x0);
-                    }
-                    BifDragMode::ParameterR => {
-                        let r = bifurcation_r_from_cursor(
-                            pos.y,
-                            bif_resp.rect,
-                            state.params.r_start,
-                            state.params.r_end,
-                        );
-                        state.set_r_from_cursor(r);
+        match active_bif_mode {
+            BifDragMode::Resize(edges) => {
+                apply_main_canvas_resize(
+                    edges,
+                    bif_resp.drag_delta(),
+                    fit_size,
+                    avail,
+                    &mut state.main_canvas_scale,
+                );
+            }
+            BifDragMode::InitialPoint | BifDragMode::ParameterR => {
+                if let Some(pos) = bif_resp.interact_pointer_pos() {
+                    if bif_resp.rect.contains(pos) {
+                        match active_bif_mode {
+                            BifDragMode::InitialPoint => {
+                                let x0 = cobweb_x_from_cursor(pos.x, bif_resp.rect);
+                                state.set_x0_from_cursor(x0);
+                            }
+                            BifDragMode::ParameterR => {
+                                let r = bifurcation_r_from_cursor(
+                                    pos.y,
+                                    bif_resp.rect,
+                                    state.params.r_start,
+                                    state.params.r_end,
+                                );
+                                state.set_r_from_cursor(r);
+                            }
+                            BifDragMode::Resize(_) => {}
+                        }
                     }
                 }
             }
@@ -646,36 +806,26 @@ fn show_bifurcation_canvas(
             ),
         );
     }
+    ui.painter().rect_stroke(
+        bif_resp.rect,
+        0.0,
+        egui::Stroke::new(
+            1.0_f32,
+            egui::Color32::from_rgba_unmultiplied(
+                180,
+                180,
+                180,
+                if edge_hover.is_some() { 190 } else { 90 },
+            ),
+        ),
+    );
     bif_resp.rect
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PipDragMode {
     Move,
-    Resize {
-        left: bool,
-        right: bool,
-        top: bool,
-        bottom: bool,
-    },
-}
-
-fn pip_hit_edges(pos: egui::Pos2, rect: egui::Rect) -> Option<PipDragMode> {
-    let grab = 8.0_f32;
-    let left = (pos.x - rect.left()).abs() <= grab;
-    let right = (pos.x - rect.right()).abs() <= grab;
-    let top = (pos.y - rect.top()).abs() <= grab;
-    let bottom = (pos.y - rect.bottom()).abs() <= grab;
-    if left || right || top || bottom {
-        Some(PipDragMode::Resize {
-            left,
-            right,
-            top,
-            bottom,
-        })
-    } else {
-        None
-    }
+    Resize(RectEdges),
 }
 
 fn pip_cursor_for_mode(mode: PipDragMode, dragging: bool) -> egui::CursorIcon {
@@ -687,23 +837,7 @@ fn pip_cursor_for_mode(mode: PipDragMode, dragging: bool) -> egui::CursorIcon {
                 egui::CursorIcon::Grab
             }
         }
-        PipDragMode::Resize {
-            left,
-            right,
-            top,
-            bottom,
-        } => match (left || right, top || bottom) {
-            (true, true) => {
-                if (left && top) || (right && bottom) {
-                    egui::CursorIcon::ResizeNwSe
-                } else {
-                    egui::CursorIcon::ResizeNeSw
-                }
-            }
-            (true, false) => egui::CursorIcon::ResizeHorizontal,
-            (false, true) => egui::CursorIcon::ResizeVertical,
-            (false, false) => egui::CursorIcon::Grab,
-        },
+        PipDragMode::Resize(edges) => resize_cursor_for_edges(edges),
     }
 }
 
@@ -751,8 +885,8 @@ fn show_pip_canvas(
             .input(|i| i.pointer.press_origin())
             .or_else(|| pip_resp.interact_pointer_pos());
         let mode = origin
-            .and_then(|pos| pip_hit_edges(pos, pip_rect))
-            .unwrap_or(PipDragMode::Move);
+            .and_then(|pos| hit_rect_edges(pos, pip_rect, 8.0))
+            .map_or(PipDragMode::Move, PipDragMode::Resize);
         ui.data_mut(|d| d.insert_temp(pip_drag_id, mode));
     }
 
@@ -761,8 +895,8 @@ fn show_pip_canvas(
         .unwrap_or_else(|| {
             pip_resp
                 .hover_pos()
-                .and_then(|pos| pip_hit_edges(pos, pip_rect))
-                .unwrap_or(PipDragMode::Move)
+                .and_then(|pos| hit_rect_edges(pos, pip_rect, 8.0))
+                .map_or(PipDragMode::Move, PipDragMode::Resize)
         });
 
     let border_color = if pip_resp.dragged() {
@@ -797,29 +931,24 @@ fn show_pip_canvas(
                         (state.pip_pos_norm[1] + delta.y / travel_y).clamp(0.0, 1.0);
                 }
             }
-            PipDragMode::Resize {
-                left,
-                right,
-                top,
-                bottom,
-            } => {
-                let dx = if left {
+            PipDragMode::Resize(edges) => {
+                let dx = if edges.left {
                     -delta.x
-                } else if right {
+                } else if edges.right {
                     delta.x
                 } else {
                     0.0
                 };
-                let dy = if top {
+                let dy = if edges.top {
                     -delta.y
-                } else if bottom {
+                } else if edges.bottom {
                     delta.y
                 } else {
                     0.0
                 };
-                let size_delta = if (left || right) && (top || bottom) {
+                let size_delta = if (edges.left || edges.right) && (edges.top || edges.bottom) {
                     0.5 * (dx + dy)
-                } else if left || right {
+                } else if edges.left || edges.right {
                     dx
                 } else {
                     dy

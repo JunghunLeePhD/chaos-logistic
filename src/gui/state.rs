@@ -151,6 +151,7 @@ pub struct AppState {
     pub show_pip_canvas: bool,
     pub pip_pos_norm: [f32; 2],
     pub pip_scale_frac: f32,
+    pub main_canvas_scale: [f32; 2],
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
@@ -178,6 +179,7 @@ impl Default for AppState {
             show_pip_canvas: true,
             pip_pos_norm: [1.0, 1.0],
             pip_scale_frac: 0.24,
+            main_canvas_scale: [1.0, 1.0],
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }
@@ -204,12 +206,13 @@ impl AppState {
         };
     }
 
-    /// Resets main canvas dimensions and small PiP canvas scale to their defaults.
+    /// Resets main canvas dimensions, main canvas display scale, and small PiP canvas scale to their defaults.
     pub fn reset_canvas_sizes(&mut self) {
         let defaults = Self::default();
         self.params.width = defaults.params.width;
         self.params.height = defaults.params.height;
         self.pip_scale_frac = defaults.pip_scale_frac;
+        self.main_canvas_scale = defaults.main_canvas_scale;
         self.dirty = true;
     }
 
