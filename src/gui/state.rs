@@ -534,7 +534,7 @@ impl AppState {
         let (r, x0) = self.effective_r_and_x0();
         let map = make_logistic_map(r);
         let orb = orbit(&map, x0, self.params.iterations.min(200), self.params.skip_transient);
-        let start = orb.len().saturating_sub(3);
+        let start = orb.len().saturating_sub(4);
         let tail: Vec<String> = orb[start..].iter().map(|v| format!("{v:.4}")).collect();
         tail.join(", ")
     }
@@ -623,5 +623,12 @@ mod tests {
 
         state.scrub_frame(5000);
         assert_eq!(state.frame, state.max_frame());
+    }
+
+    #[test]
+    fn orbit_tail_summary_shows_four_values() {
+        let state = AppState::default();
+        let summary = state.orbit_tail_summary();
+        assert_eq!(summary.split(", ").count(), 4);
     }
 }
