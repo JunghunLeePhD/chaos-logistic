@@ -122,10 +122,9 @@ fn handle_canvas_interaction(
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
         if let Some(s) = drag_state {
-            if s.mode == CanvasDragMode::Playback && !s.did_drag {
+            if s.mode == CanvasDragMode::Playback {
                 state.playing = s.was_playing;
                 state.last_tick = None;
-                state.toggle_x0_lock();
             }
         }
     } else if resp.drag_stopped() {
