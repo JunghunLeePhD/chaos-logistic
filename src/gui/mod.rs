@@ -543,6 +543,48 @@ mod tests {
     }
 
     #[test]
+    fn pip_canvas_renders_parameter_guide_lines() {
+        use crate::gui::state::OrbitCanvasView;
+
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
+        app.state.set_x0_from_cursor(0.4);
+        app.state.set_r_from_cursor(3.2);
+
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+
+        // Main = Cobweb => PiP = Bifurcation (should paint cyan x0 vertical + white r horizontal inside PiP).
+        app.state.orbit_canvas_view = OrbitCanvasView::Cobweb;
+        let out_cobweb = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        let pip_rect = egui::Rect::from_min_max(egui::pos2(745.0, 423.0), egui::pos2(880.0, 558.0));
+        let has_pip_shapes = |out: &egui::FullOutput| -> usize {
+            out.shapes
+                .iter()
+                .filter(|cs| {
+                    let b = cs.shape.visual_bounding_rect();
+                    pip_rect.intersects(b)
+                        && (b.width() <= 4.0 || b.height() <= 4.0)
+                })
+                .count()
+        };
+        assert!(has_pip_shapes(&out_cobweb) >= 2);
+
+        // Main = Bifurcation => PiP = Cobweb (should paint cyan x0 vertical + dot inside PiP).
+        app.state.orbit_canvas_view = OrbitCanvasView::Bifurcation;
+        let out_bif = ctx.run(input, |ctx| app.render_ui(ctx));
+        assert!(has_pip_shapes(&out_bif) >= 1);
+    }
+
+    #[test]
     fn main_canvas_outline_drag_resizes_without_toggling_playback() {
         let ctx = egui::Context::default();
         let mut app = ChaosApp::default();

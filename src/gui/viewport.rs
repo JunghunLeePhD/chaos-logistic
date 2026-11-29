@@ -659,6 +659,57 @@ fn show_main_drag_handle(
     }
 }
 
+fn draw_x0_guide(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    x0: f64,
+    active: bool,
+    with_dot: bool,
+    stroke_w: f32,
+    dot_r: f32,
+) {
+    let x0_clamped = x0.clamp(0.0, 1.0) as f32;
+    let x0_px = rect.left() + x0_clamped * rect.width();
+    let alpha = if active { 220 } else { 130 };
+    let color = egui::Color32::from_rgba_unmultiplied(0, 220, 255, alpha);
+    painter.line_segment(
+        [
+            egui::pos2(x0_px, rect.top()),
+            egui::pos2(x0_px, rect.bottom()),
+        ],
+        egui::Stroke::new(stroke_w, color),
+    );
+    if with_dot {
+        let x0_py = rect.bottom() - x0_clamped * rect.height();
+        painter.circle_filled(egui::pos2(x0_px, x0_py), dot_r, color);
+    }
+}
+
+fn draw_bifurcation_r_guide(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    r: f64,
+    r_start: f64,
+    r_end: f64,
+    active: bool,
+    stroke_w: f32,
+) {
+    let r_span = r_end - r_start;
+    if r_span.abs() <= 1e-9 {
+        return;
+    }
+    let t = ((r - r_start) / r_span).clamp(0.0, 1.0) as f32;
+    let y = rect.bottom() - t * rect.height();
+    let alpha = if active { 210 } else { 130 };
+    painter.line_segment(
+        [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+        egui::Stroke::new(
+            stroke_w,
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, alpha),
+        ),
+    );
+}
+
 fn show_cobweb_canvas(
     ui: &mut Ui,
     primary_tex: &TextureHandle,
@@ -704,24 +755,14 @@ fn show_cobweb_canvas(
         ),
     );
 
-    let x0_clamped = state.params.x0.clamp(0.0, 1.0) as f32;
-    let x0_px = cobweb_resp.rect.left() + x0_clamped * cobweb_resp.rect.width();
-    let x0_py = cobweb_resp.rect.bottom() - x0_clamped * cobweb_resp.rect.height();
-    let marker_alpha = if near_x0 { 220 } else { 130 };
-    ui.painter().line_segment(
-        [
-            egui::pos2(x0_px, cobweb_resp.rect.top()),
-            egui::pos2(x0_px, cobweb_resp.rect.bottom()),
-        ],
-        egui::Stroke::new(
-            if near_x0 { 1.5_f32 } else { 1.0_f32 },
-            egui::Color32::from_rgba_unmultiplied(0, 220, 255, marker_alpha),
-        ),
-    );
-    ui.painter().circle_filled(
-        egui::pos2(x0_px, x0_py),
+    draw_x0_guide(
+        ui.painter(),
+        cobweb_resp.rect,
+        state.params.x0,
+        near_x0,
+        true,
+        if near_x0 { 1.5_f32 } else { 1.0_f32 },
         if near_x0 { 5.0_f32 } else { 4.0_f32 },
-        egui::Color32::from_rgba_unmultiplied(0, 220, 255, marker_alpha),
     );
     cobweb_resp.rect
 }
@@ -865,45 +906,29 @@ fn show_bifurcation_canvas(
         ui.data_mut(|d| d.remove::<BifDragMode>(bif_drag_id));
     }
 
-    let x0_clamped = state.params.x0.clamp(0.0, 1.0) as f32;
-    let x0_px = bif_resp.rect.left() + x0_clamped * bif_resp.rect.width();
     let x0_active =
         (bif_resp.hovered() || bif_resp.dragged()) && active_bif_mode == BifDragMode::InitialPoint;
-    ui.painter().line_segment(
-        [
-            egui::pos2(x0_px, bif_resp.rect.top()),
-            egui::pos2(x0_px, bif_resp.rect.bottom()),
-        ],
-        egui::Stroke::new(
-            if x0_active { 1.5_f32 } else { 1.0_f32 },
-            egui::Color32::from_rgba_unmultiplied(
-                0,
-                220,
-                255,
-                if x0_active { 220 } else { 130 },
-            ),
-        ),
+    draw_x0_guide(
+        ui.painter(),
+        bif_resp.rect,
+        state.params.x0,
+        x0_active,
+        false,
+        if x0_active { 1.5_f32 } else { 1.0_f32 },
+        0.0,
     );
 
-    let r_span = state.params.r_end - state.params.r_start;
-    if r_span.abs() > 1e-9 {
-        let t = ((state.params.r - state.params.r_start) / r_span).clamp(0.0, 1.0) as f32;
-        let y = bif_resp.rect.bottom() - t * bif_resp.rect.height();
-        let r_active = (bif_resp.hovered() || bif_resp.dragged())
-            && active_bif_mode == BifDragMode::ParameterR;
-        let stroke_w = if r_active { 1.5_f32 } else { 1.0_f32 };
-        let alpha = if r_active { 210 } else { 130 };
-        ui.painter().line_segment(
-            [
-                egui::pos2(bif_resp.rect.left(), y),
-                egui::pos2(bif_resp.rect.right(), y),
-            ],
-            egui::Stroke::new(
-                stroke_w,
-                egui::Color32::from_rgba_unmultiplied(255, 255, 255, alpha),
-            ),
-        );
-    }
+    let r_active =
+        (bif_resp.hovered() || bif_resp.dragged()) && active_bif_mode == BifDragMode::ParameterR;
+    draw_bifurcation_r_guide(
+        ui.painter(),
+        bif_resp.rect,
+        state.params.r,
+        state.params.r_start,
+        state.params.r_end,
+        r_active,
+        if r_active { 1.5_f32 } else { 1.0_f32 },
+    );
     ui.painter().rect_stroke(
         bif_resp.rect,
         0.0,
@@ -1013,6 +1038,40 @@ fn show_pip_canvas(
         2.0,
         egui::Stroke::new(1.5_f32, border_color),
     );
+
+    match state.orbit_canvas_view {
+        OrbitCanvasView::Cobweb => {
+            draw_x0_guide(
+                ui.painter(),
+                pip_rect,
+                state.params.x0,
+                true,
+                false,
+                1.5_f32,
+                0.0,
+            );
+            draw_bifurcation_r_guide(
+                ui.painter(),
+                pip_rect,
+                state.params.r,
+                state.params.r_start,
+                state.params.r_end,
+                true,
+                1.5_f32,
+            );
+        }
+        OrbitCanvasView::Bifurcation => {
+            draw_x0_guide(
+                ui.painter(),
+                pip_rect,
+                state.params.x0,
+                true,
+                true,
+                1.5_f32,
+                3.0_f32,
+            );
+        }
+    }
 
     if pip_resp.secondary_clicked() {
         state.settings_open = !state.settings_open;
