@@ -387,8 +387,10 @@ impl CanvasViewport {
                     let main_rect = show_centered_canvas(ui, avail, draw_size, |ui| {
                         show_cobweb_canvas(ui, primary_tex, draw_size, state)
                     });
-                    if let Some(bif_tex) = &self.bifurcation_texture {
-                        show_pip_canvas(ui, bif_tex, main_rect, state);
+                    if state.show_pip_canvas {
+                        if let Some(bif_tex) = &self.bifurcation_texture {
+                            show_pip_canvas(ui, bif_tex, main_rect, state);
+                        }
                     }
                 }
                 OrbitCanvasView::Bifurcation => {
@@ -402,7 +404,9 @@ impl CanvasViewport {
                             let main_rect = show_centered_canvas(ui, avail, draw_size, |ui| {
                                 show_bifurcation_canvas(ui, bif_tex, draw_size, state)
                             });
-                            show_pip_canvas(ui, primary_tex, main_rect, state);
+                            if state.show_pip_canvas {
+                                show_pip_canvas(ui, primary_tex, main_rect, state);
+                            }
                         }
                     }
                 }

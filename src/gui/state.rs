@@ -148,6 +148,7 @@ pub struct AppState {
     pub output_dir: String,
     pub dirty: bool,
     pub settings_open: bool,
+    pub show_pip_canvas: bool,
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
@@ -172,6 +173,7 @@ impl Default for AppState {
             output_dir: String::from("output"),
             dirty: true,
             settings_open: false,
+            show_pip_canvas: true,
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }
