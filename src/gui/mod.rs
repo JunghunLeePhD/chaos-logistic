@@ -2,6 +2,7 @@
 
 pub mod controls;
 pub mod exporter;
+pub mod geometry;
 pub mod settings;
 pub mod state;
 pub mod types;
