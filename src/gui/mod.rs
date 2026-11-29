@@ -75,7 +75,7 @@ mod tests {
     use crate::gui::state::GuiMode;
     use crate::gui::viewport::{
         bifurcation_r_from_cursor, cobweb_x_from_cursor, is_near_bifurcation_r,
-        is_near_initial_point,
+        is_near_initial_point, is_near_logistic_curve,
     };
 
     #[test]
@@ -121,6 +121,10 @@ mod tests {
         assert!(is_near_initial_point(200.0, rect, 0.5));
         assert!(is_near_initial_point(210.0, rect, 0.5));
         assert!(!is_near_initial_point(230.0, rect, 0.5));
+
+        // For r=3.2 at x=0.5 (x=200), y = 3.2 * 0.25 = 0.8 -> py = 250 - 0.8 * 200 = 90.
+        assert!(is_near_logistic_curve(egui::pos2(200.0, 90.0), rect, 3.2));
+        assert!(!is_near_logistic_curve(egui::pos2(200.0, 150.0), rect, 3.2));
 
         let mut state = AppState::default();
         state.set_x0_from_cursor(0.35);

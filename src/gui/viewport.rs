@@ -10,6 +10,7 @@ use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CanvasDragMode {
     InitialPoint,
+    LogisticCurve,
     Playback,
 }
 
@@ -29,6 +30,24 @@ pub fn is_near_initial_point(cursor_x: f32, rect: egui::Rect, x0: f64) -> bool {
     (cursor_x - x0_px).abs() <= 12.0
 }
 
+/// Returns `true` if `pos` is within the grab radius of the logistic curve `y = r * x * (1 - x)` on `rect`.
+#[must_use]
+pub fn is_near_logistic_curve(pos: egui::Pos2, rect: egui::Rect, r: f64) -> bool {
+    if rect.width() <= 0.0 || rect.height() <= 0.0 {
+        return false;
+    }
+    let x = f64::from((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+    if !(0.05..=0.95).contains(&x) {
+        return false;
+    }
+    let y = r * x * (1.0 - x);
+    if !(0.0..=1.0).contains(&y) {
+        return false;
+    }
+    let curve_py = rect.bottom() - (y as f32) * rect.height();
+    (pos.y - curve_py).abs() <= 12.0
+}
+
 fn handle_canvas_interaction(
     ui: &Ui,
     resp: &egui::Response,
@@ -38,13 +57,17 @@ fn handle_canvas_interaction(
     let drag_id = resp.id.with("canvas_drag_state");
 
     if resp.drag_started() {
+        let pointer_pos = resp.interact_pointer_pos();
         let near_x0 = allow_initial_point_drag
-            && resp
-                .interact_pointer_pos()
-                .is_some_and(|pos| is_near_initial_point(pos.x, resp.rect, state.params.x0));
+            && pointer_pos.is_some_and(|pos| is_near_initial_point(pos.x, resp.rect, state.params.x0));
+        let near_curve = allow_initial_point_drag
+            && !near_x0
+            && pointer_pos.is_some_and(|pos| is_near_logistic_curve(pos, resp.rect, state.params.r));
 
         let mode = if near_x0 {
             CanvasDragMode::InitialPoint
+        } else if near_curve {
+            CanvasDragMode::LogisticCurve
         } else {
             CanvasDragMode::Playback
         };
@@ -72,6 +95,15 @@ fn handle_canvas_interaction(
                     if let Some(pos) = resp.interact_pointer_pos() {
                         let x0 = cobweb_x_from_cursor(pos.x, resp.rect);
                         state.set_x0_from_cursor(x0);
+                    }
+                }
+                CanvasDragMode::LogisticCurve => {
+                    let dy = resp.drag_delta().y;
+                    if dy.abs() > 0.0 && resp.rect.height() > 0.0 {
+                        s.did_drag = true;
+                        let r_delta = f64::from(-dy / resp.rect.height()) * 4.0;
+                        state.set_r_from_cursor(state.params.r + r_delta);
+                        ui.data_mut(|d| d.insert_temp(drag_id, s));
                     }
                 }
                 CanvasDragMode::Playback => {
@@ -114,9 +146,9 @@ fn handle_canvas_interaction(
     if resp.clicked() {
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
-        let is_initial_point = drag_state.is_some_and(|s| s.mode == CanvasDragMode::InitialPoint);
+        let is_playback = drag_state.is_none_or(|s| s.mode == CanvasDragMode::Playback);
         let did_drag = drag_state.is_some_and(|s| s.did_drag);
-        if !is_initial_point {
+        if is_playback {
             if let Some(s) = drag_state {
                 state.playing = s.was_playing;
             }
@@ -379,8 +411,14 @@ impl CanvasViewport {
                             .is_some_and(|pos| {
                                 is_near_initial_point(pos.x, cobweb_resp.rect, state.params.x0)
                             });
+                        let near_curve = !near_x0
+                            && cobweb_resp.hover_pos().is_some_and(|pos| {
+                                is_near_logistic_curve(pos, cobweb_resp.rect, state.params.r)
+                            });
                         if near_x0 {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                        } else if near_curve {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
                         }
                         handle_canvas_interaction(ui, &cobweb_resp, state, true);
 
