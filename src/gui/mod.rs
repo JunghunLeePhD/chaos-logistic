@@ -372,6 +372,55 @@ mod tests {
     }
 
     #[test]
+    fn pip_canvas_drag_moves_position_without_toggling_view() {
+        use crate::gui::state::OrbitCanvasView;
+
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
+
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        assert_eq!(app.state.pip_pos_norm, [1.0, 1.0]);
+
+        let start = egui::pos2(650.0, 490.0);
+        let moved = egui::pos2(550.0, 390.0);
+        input.events = vec![
+            egui::Event::PointerMoved(start),
+            egui::Event::PointerButton {
+                pos: start,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerMoved(moved)];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerButton {
+            pos: moved,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }];
+        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
+
+        assert!(app.state.pip_pos_norm[0] < 1.0);
+        assert!(app.state.pip_pos_norm[1] < 1.0);
+        assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Cobweb);
+    }
+
+    #[test]
     fn bifurcation_cursor_maps_y_to_r() {
         let rect = egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(200.0, 300.0));
         assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);

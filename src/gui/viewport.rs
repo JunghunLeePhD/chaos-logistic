@@ -669,19 +669,29 @@ fn show_pip_canvas(
         .max(0.01);
     let pip_size = pip_tex_size * scale;
     let margin = 12.0_f32;
+    let min_x = main_rect.left() + margin;
+    let max_x = (main_rect.right() - pip_size.x - margin).max(min_x);
+    let min_y = main_rect.top() + margin;
+    let max_y = (main_rect.bottom() - pip_size.y - margin).max(min_y);
+    let travel_x = max_x - min_x;
+    let travel_y = max_y - min_y;
+
     let pip_min = egui::pos2(
-        (main_rect.right() - pip_size.x - margin).max(main_rect.left()),
-        (main_rect.bottom() - pip_size.y - margin).max(main_rect.top()),
+        min_x + state.pip_pos_norm[0].clamp(0.0, 1.0) * travel_x,
+        min_y + state.pip_pos_norm[1].clamp(0.0, 1.0) * travel_y,
     );
     let pip_rect = egui::Rect::from_min_size(pip_min, pip_size);
 
     let pip_resp = ui.put(
         pip_rect,
-        Image::new((pip_tex.id(), pip_size)).sense(egui::Sense::click()),
+        Image::new((pip_tex.id(), pip_size)).sense(egui::Sense::click_and_drag()),
     );
 
-    let border_color = if pip_resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    let border_color = if pip_resp.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 255)
+    } else if pip_resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         egui::Color32::from_rgba_unmultiplied(255, 255, 255, 230)
     } else {
         egui::Color32::from_rgba_unmultiplied(200, 200, 200, 170)
@@ -694,6 +704,14 @@ fn show_pip_canvas(
 
     if pip_resp.secondary_clicked() {
         state.settings_open = !state.settings_open;
+    } else if pip_resp.dragged() {
+        let delta = pip_resp.drag_delta();
+        if travel_x > 0.0 {
+            state.pip_pos_norm[0] = (state.pip_pos_norm[0] + delta.x / travel_x).clamp(0.0, 1.0);
+        }
+        if travel_y > 0.0 {
+            state.pip_pos_norm[1] = (state.pip_pos_norm[1] + delta.y / travel_y).clamp(0.0, 1.0);
+        }
     } else if pip_resp.clicked() {
         state.toggle_orbit_canvas_view();
     }

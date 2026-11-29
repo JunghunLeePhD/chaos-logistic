@@ -149,6 +149,7 @@ pub struct AppState {
     pub dirty: bool,
     pub settings_open: bool,
     pub show_pip_canvas: bool,
+    pub pip_pos_norm: [f32; 2],
     pub export_status: Arc<Mutex<ExportStatus>>,
 }
 
@@ -174,6 +175,7 @@ impl Default for AppState {
             dirty: true,
             settings_open: false,
             show_pip_canvas: true,
+            pip_pos_norm: [1.0, 1.0],
             export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
         }
     }
