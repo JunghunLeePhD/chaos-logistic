@@ -19,7 +19,6 @@ struct CanvasDragState {
     mode: CanvasDragMode,
     was_playing: bool,
     accum_dx: f32,
-    accum_dy: f32,
     did_drag: bool,
 }
 
@@ -76,7 +75,6 @@ fn handle_canvas_interaction(
             mode,
             was_playing: state.playing,
             accum_dx: 0.0,
-            accum_dy: 0.0,
             did_drag: false,
         };
         ui.data_mut(|d| d.insert_temp(drag_id, drag_state));
@@ -107,11 +105,10 @@ fn handle_canvas_interaction(
                     }
                 }
                 CanvasDragMode::Playback => {
-                    let delta = resp.drag_delta();
-                    let mut updated = false;
-                    if delta.x.abs() > 0.0 {
+                    let dx = resp.drag_delta().x;
+                    if dx.abs() > 0.0 {
                         s.did_drag = true;
-                        s.accum_dx += delta.x;
+                        s.accum_dx += dx;
 
                         let max_f = state.max_frame().max(1) as f32;
                         let px_per_frame = (resp.rect.width() / max_f).clamp(1.0, 8.0);
@@ -120,22 +117,6 @@ fn handle_canvas_interaction(
                             s.accum_dx -= (steps as f32) * px_per_frame;
                             state.scrub_frame(steps);
                         }
-                        updated = true;
-                    }
-                    if delta.y.abs() > 0.0 {
-                        s.did_drag = true;
-                        // Screen y increases downward: dragging up (-delta.y > 0) increases FPS.
-                        s.accum_dy += -delta.y;
-
-                        let px_per_fps = (resp.rect.height() / 300.0).clamp(0.5, 3.0);
-                        let fps_steps = (s.accum_dy / px_per_fps).trunc() as i32;
-                        if fps_steps != 0 {
-                            s.accum_dy -= (fps_steps as f32) * px_per_fps;
-                            state.adjust_fps(fps_steps);
-                        }
-                        updated = true;
-                    }
-                    if updated {
                         ui.data_mut(|d| d.insert_temp(drag_id, s));
                     }
                 }
