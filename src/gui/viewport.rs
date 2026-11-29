@@ -381,9 +381,14 @@ impl CanvasViewport {
                         .min(avail.y / primary_size.y)
                         .max(0.01);
                     let draw_size = primary_size * scale;
-                    ui.centered_and_justified(|ui| {
-                        show_cobweb_canvas(ui, primary_tex, draw_size, state);
-                    });
+                    let main_rect = ui
+                        .centered_and_justified(|ui| {
+                            show_cobweb_canvas(ui, primary_tex, draw_size, state)
+                        })
+                        .inner;
+                    if let Some(bif_tex) = &self.bifurcation_texture {
+                        show_pip_canvas(ui, bif_tex, main_rect, state);
+                    }
                 }
                 OrbitCanvasView::Bifurcation => {
                     if let Some(bif_tex) = &self.bifurcation_texture {
@@ -393,9 +398,12 @@ impl CanvasViewport {
                                 .min(avail.y / bif_size.y)
                                 .max(0.01);
                             let draw_size = bif_size * scale;
-                            ui.centered_and_justified(|ui| {
-                                show_bifurcation_canvas(ui, bif_tex, draw_size, state);
-                            });
+                            let main_rect = ui
+                                .centered_and_justified(|ui| {
+                                    show_bifurcation_canvas(ui, bif_tex, draw_size, state)
+                                })
+                                .inner;
+                            show_pip_canvas(ui, primary_tex, main_rect, state);
                         }
                     }
                 }
@@ -423,7 +431,7 @@ fn show_cobweb_canvas(
     primary_tex: &TextureHandle,
     draw_size: egui::Vec2,
     state: &mut AppState,
-) {
+) -> egui::Rect {
     let cobweb_resp = ui.add(
         Image::new((primary_tex.id(), draw_size)).sense(egui::Sense::click_and_drag()),
     );
@@ -460,6 +468,7 @@ fn show_cobweb_canvas(
         if near_x0 { 5.0_f32 } else { 4.0_f32 },
         egui::Color32::from_rgba_unmultiplied(0, 220, 255, marker_alpha),
     );
+    cobweb_resp.rect
 }
 
 fn show_bifurcation_canvas(
@@ -467,7 +476,7 @@ fn show_bifurcation_canvas(
     bif_tex: &TextureHandle,
     draw_size: egui::Vec2,
     state: &mut AppState,
-) {
+) -> egui::Rect {
     let bif_resp =
         ui.add(Image::new((bif_tex.id(), draw_size)).sense(egui::Sense::click_and_drag()));
     let bif_drag_id = bif_resp.id.with("bif_drag_mode");
@@ -608,6 +617,57 @@ fn show_bifurcation_canvas(
                 egui::Color32::from_rgba_unmultiplied(255, 255, 255, alpha),
             ),
         );
+    }
+    bif_resp.rect
+}
+
+fn show_pip_canvas(
+    ui: &mut Ui,
+    pip_tex: &TextureHandle,
+    main_rect: egui::Rect,
+    state: &mut AppState,
+) {
+    let pip_tex_size = pip_tex.size_vec2();
+    if pip_tex_size.x <= 0.0 || pip_tex_size.y <= 0.0 {
+        return;
+    }
+    if main_rect.width() < 120.0 || main_rect.height() < 120.0 {
+        return;
+    }
+
+    let max_pip = main_rect.size() * 0.24;
+    let scale = (max_pip.x / pip_tex_size.x)
+        .min(max_pip.y / pip_tex_size.y)
+        .max(0.01);
+    let pip_size = pip_tex_size * scale;
+    let margin = 12.0_f32;
+    let pip_min = egui::pos2(
+        (main_rect.right() - pip_size.x - margin).max(main_rect.left()),
+        (main_rect.bottom() - pip_size.y - margin).max(main_rect.top()),
+    );
+    let pip_rect = egui::Rect::from_min_size(pip_min, pip_size);
+
+    let pip_resp = ui.put(
+        pip_rect,
+        Image::new((pip_tex.id(), pip_size)).sense(egui::Sense::click()),
+    );
+
+    let border_color = if pip_resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 230)
+    } else {
+        egui::Color32::from_rgba_unmultiplied(200, 200, 200, 170)
+    };
+    ui.painter().rect_stroke(
+        pip_rect,
+        2.0,
+        egui::Stroke::new(1.5_f32, border_color),
+    );
+
+    if pip_resp.secondary_clicked() {
+        state.settings_open = !state.settings_open;
+    } else if pip_resp.clicked() || pip_resp.double_clicked() {
+        state.toggle_orbit_canvas_view();
     }
 }
 

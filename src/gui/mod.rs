@@ -278,6 +278,49 @@ mod tests {
     }
 
     #[test]
+    fn pip_canvas_click_toggles_orbit_canvas_view_in_egui() {
+        use crate::gui::state::OrbitCanvasView;
+
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
+
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Cobweb);
+
+        // Click on the bottom-right PiP thumbnail inside the centered main canvas.
+        let pip_pos = egui::pos2(810.0, 490.0);
+        input.events = vec![
+            egui::Event::PointerMoved(pip_pos),
+            egui::Event::PointerButton {
+                pos: pip_pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerButton {
+            pos: pip_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Bifurcation);
+    }
+
+    #[test]
     fn bifurcation_cursor_maps_y_to_r() {
         let rect = egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(200.0, 300.0));
         assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);
