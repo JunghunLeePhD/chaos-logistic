@@ -232,52 +232,6 @@ mod tests {
     }
 
     #[test]
-    fn canvas_double_click_toggles_orbit_canvas_view_in_egui() {
-        use crate::gui::state::OrbitCanvasView;
-
-        let ctx = egui::Context::default();
-        let mut app = ChaosApp::default();
-        app.state.params.width = 200;
-        app.state.params.height = 200;
-        app.state.params.iterations = 10;
-
-        let mut input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::pos2(0.0, 0.0),
-                egui::vec2(900.0, 600.0),
-            )),
-            time: Some(0.0),
-            ..Default::default()
-        };
-        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
-        assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Cobweb);
-
-        let click_pos = egui::pos2(360.0, 300.0);
-        let perform_double_click =
-            |app: &mut ChaosApp, input: &mut egui::RawInput, start_time: f64| {
-                for (step, pressed) in [(0.0, true), (0.05, false), (0.10, true), (0.15, false)] {
-                    input.time = Some(start_time + step);
-                    input.events = vec![
-                        egui::Event::PointerMoved(click_pos),
-                        egui::Event::PointerButton {
-                            pos: click_pos,
-                            button: egui::PointerButton::Primary,
-                            pressed,
-                            modifiers: egui::Modifiers::NONE,
-                        },
-                    ];
-                    let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
-                }
-            };
-
-        perform_double_click(&mut app, &mut input, 1.0);
-        assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Bifurcation);
-
-        perform_double_click(&mut app, &mut input, 2.0);
-        assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Cobweb);
-    }
-
-    #[test]
     fn pip_canvas_click_toggles_orbit_canvas_view_in_egui() {
         use crate::gui::state::OrbitCanvasView;
 

@@ -153,10 +153,7 @@ fn handle_canvas_interaction(
         }
     }
 
-    if resp.double_clicked() && state.mode == GuiMode::OrbitTrace {
-        ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
-        state.toggle_orbit_canvas_view();
-    } else if resp.clicked() {
+    if resp.clicked() {
         let drag_state = ui.data(|d| d.get_temp::<CanvasDragState>(drag_id));
         ui.data_mut(|d| d.remove::<CanvasDragState>(drag_id));
         let is_playback = drag_state.is_none_or(|s| s.mode == CanvasDragMode::Playback);
@@ -563,10 +560,7 @@ fn show_bifurcation_canvas(
         state.settings_open = !state.settings_open;
     }
 
-    if bif_resp.double_clicked() {
-        ui.data_mut(|d| d.remove::<BifDragMode>(bif_drag_id));
-        state.toggle_orbit_canvas_view();
-    } else if bif_resp.dragged() {
+    if bif_resp.dragged() {
         if let Some(pos) = bif_resp.interact_pointer_pos() {
             if bif_resp.rect.contains(pos) {
                 match active_bif_mode {
@@ -696,7 +690,7 @@ fn show_pip_canvas(
 
     if pip_resp.secondary_clicked() {
         state.settings_open = !state.settings_open;
-    } else if pip_resp.clicked() || pip_resp.double_clicked() {
+    } else if pip_resp.clicked() {
         state.toggle_orbit_canvas_view();
     }
 }
