@@ -1,7 +1,7 @@
 //! Dedicated Settings window containing Colors and PPM Export controls.
 
 use super::controls::orbit_range_slider;
-use super::state::{AppState, ExportStatus, FpsOption, GuiMode, PRESETS};
+use super::state::{AppState, ExportStatus, FpsOption, GuiMode};
 use super::viewport::CanvasViewport;
 use crate::render::{Color, Palette};
 use egui::{CollapsingHeader, ProgressBar, Slider, Ui};
@@ -41,18 +41,6 @@ fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
     CollapsingHeader::new("Simulation")
         .default_open(true)
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (idx, preset) in PRESETS.iter().enumerate() {
-                    if ui
-                        .selectable_label(state.selected_preset == Some(idx), preset.name)
-                        .clicked()
-                    {
-                        state.apply_preset_index(idx);
-                    }
-                }
-            });
-            ui.add_space(4.0);
-
             let mut changed = false;
             if ui
                 .horizontal(|ui| {
