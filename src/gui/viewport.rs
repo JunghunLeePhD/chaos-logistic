@@ -1,10 +1,10 @@
 //! Texture upload cache, aspect-preserving canvas display, and bottom status bar.
 
 use super::state::{AppState, GuiMode};
-use crate::animation::scene::render_bifurcation;
+use crate::animation::scene::{render_bifurcation, render_cobweb};
 use crate::animation::{render_frame, Mode};
-use crate::math::{make_logistic_map, orbit};
-use crate::render::{draw_cobweb, draw_diagonal, draw_function, Canvas, Palette};
+use crate::math::make_logistic_map;
+use crate::render::{Canvas, Palette};
 use egui::{ColorImage, Context, Image, TextureHandle, TextureOptions, Ui};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,8 +210,6 @@ struct BifurcationCacheKey {
     r_end_bits: u64,
     iterations: usize,
     skip_transient: usize,
-    orbit_tail_only: bool,
-    orbit_tail_len: usize,
     palette: Palette,
 }
 
@@ -225,8 +223,6 @@ impl BifurcationCacheKey {
             r_end_bits: state.params.r_end.to_bits(),
             iterations: state.params.iterations,
             skip_transient: state.params.skip_transient,
-            orbit_tail_only: state.orbit_tail_only,
-            orbit_tail_len: state.orbit_tail_len,
             palette: state.palette,
         }
     }
@@ -266,32 +262,21 @@ impl CanvasViewport {
         match state.mode {
             GuiMode::OrbitTrace => {
                 let map = make_logistic_map(state.params.r);
-                let orb = orbit(
+                let cobweb = render_cobweb(
+                    state.params.width,
+                    state.params.height,
                     &map,
                     state.params.x0,
                     state.params.iterations,
                     state.params.skip_transient,
+                    state.frame + 1,
+                    &state.palette,
                 );
-                let (start_idx, end_idx) = state.cobweb_slice_bounds(orb.len());
-                let mut cobweb = Canvas::new(state.params.width, state.params.height);
-                cobweb.fill(state.palette.background);
-                draw_diagonal(&mut cobweb, state.palette.guide);
-                draw_function(&mut cobweb, |x| map.eval(x), state.palette.curve);
-                if end_idx > start_idx {
-                    draw_cobweb(
-                        &mut cobweb,
-                        &orb[start_idx..=end_idx],
-                        end_idx - start_idx,
-                        state.palette.orbit_start,
-                        state.palette.orbit_end,
-                    );
-                }
                 upload_texture(ctx, &mut self.primary_texture, "chaos_canvas", &cobweb);
                 self.primary_canvas = Some(cobweb);
 
                 let bif_key = BifurcationCacheKey::from_state(state);
                 if self.bifurcation_key.as_ref() != Some(&bif_key) || self.bifurcation_texture.is_none() {
-                    let (bif_skip, bif_iter) = state.bifurcation_skip_and_iterations();
                     let bif = render_bifurcation(
                         state.params.width,
                         state.params.height,
@@ -300,8 +285,8 @@ impl CanvasViewport {
                         state.params.r_start,
                         state.params.r_end,
                         state.params.height,
-                        bif_iter,
-                        bif_skip,
+                        state.params.iterations,
+                        state.params.skip_transient,
                         &state.palette,
                     );
                     upload_texture(ctx, &mut self.bifurcation_texture, "chaos_bifurcation_canvas", &bif);

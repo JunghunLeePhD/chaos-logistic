@@ -129,8 +129,6 @@ pub struct AppState {
     pub selected_preset: Option<usize>,
     pub params: SceneParams,
     pub max_orbit_steps: usize,
-    pub orbit_tail_only: bool,
-    pub orbit_tail_len: usize,
     pub palette: Palette,
     pub playing: bool,
     pub x0_locked: bool,
@@ -154,8 +152,6 @@ impl Default for AppState {
                 ..SceneParams::default()
             },
             max_orbit_steps: 10_000,
-            orbit_tail_only: true,
-            orbit_tail_len: 100,
             palette: Palette::default(),
             playing: false,
             x0_locked: false,
@@ -240,32 +236,6 @@ impl AppState {
                 .params
                 .effective_r_and_x0(Mode::BifurcationGrowth, self.frame),
         }
-    }
-
-    /// Returns `(skip, iterations)` for the bifurcation diagram, applying `orbit_tail_len`
-    /// when `orbit_tail_only` is enabled.
-    #[must_use]
-    pub fn bifurcation_skip_and_iterations(&self) -> (usize, usize) {
-        if self.orbit_tail_only {
-            let tail = self.orbit_tail_len.max(1);
-            let eff_iter = self.params.iterations.min(tail);
-            let eff_skip = self.params.skip_transient + self.params.iterations.saturating_sub(tail);
-            (eff_skip, eff_iter)
-        } else {
-            (self.params.skip_transient, self.params.iterations)
-        }
-    }
-
-    /// Returns the `(start_idx, end_idx)` slice bounds for Cobweb rendering at `self.frame`.
-    #[must_use]
-    pub fn cobweb_slice_bounds(&self, orb_len: usize) -> (usize, usize) {
-        let end_idx = (self.frame + 1).min(orb_len.saturating_sub(1));
-        let start_idx = if self.orbit_tail_only {
-            end_idx.saturating_sub(self.orbit_tail_len.max(1))
-        } else {
-            0
-        };
-        (start_idx, end_idx)
     }
 
     /// Clamps `frame` into `0..=max_frame()`.

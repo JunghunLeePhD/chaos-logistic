@@ -65,27 +65,6 @@ fn show_simulation_section(ui: &mut Ui, state: &mut AppState) {
                 state.max_orbit_steps,
             );
 
-            ui.horizontal(|ui| {
-                ui.label("Orbit display:");
-                if ui.selectable_label(state.orbit_tail_only, "Last").clicked() {
-                    state.orbit_tail_only = true;
-                    changed = true;
-                }
-                if state.orbit_tail_only {
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(&mut state.orbit_tail_len)
-                                .range(1..=100_000)
-                                .speed(5.0),
-                        )
-                        .changed();
-                }
-                if ui.selectable_label(!state.orbit_tail_only, "Full").clicked() {
-                    state.orbit_tail_only = false;
-                    changed = true;
-                }
-            });
-
             if state.mode == GuiMode::BifurcationGrowth {
                 changed |= ui
                     .add(Slider::new(&mut state.params.r_start, 0.0..=4.0).text("r start"))

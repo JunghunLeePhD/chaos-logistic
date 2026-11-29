@@ -199,19 +199,6 @@ mod tests {
     }
 
     #[test]
-    fn orbit_tail_window_defaults_to_last_100_and_supports_full() {
-        let mut state = AppState::default();
-        assert!(state.orbit_tail_only);
-        assert_eq!(state.orbit_tail_len, 100);
-        assert_eq!(state.bifurcation_skip_and_iterations(), (900, 100));
-        assert_eq!(state.cobweb_slice_bounds(1001), (900, 1000));
-
-        state.orbit_tail_only = false;
-        assert_eq!(state.bifurcation_skip_and_iterations(), (0, 1000));
-        assert_eq!(state.cobweb_slice_bounds(1001), (0, 1000));
-    }
-
-    #[test]
     fn bifurcation_cursor_maps_y_to_r() {
         let rect = egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(200.0, 300.0));
         assert!((bifurcation_r_from_cursor(400.0, rect, 1.0, 4.0) - 1.0).abs() < 1e-6);
