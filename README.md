@@ -63,13 +63,23 @@ chaos-logistic/
 │   │   └── plot.rs             # Diagonal, function curve, strip, cobweb, rows
 │   ├── animation/              # Layer 3: Stateless scenes & parallel exporters
 │   │   ├── mod.rs
-│   │   ├── scene.rs            # Mode enum, SceneParams, render_frame()
+│   │   ├── mode.rs             # Mode enum, SceneParams, lerp
+│   │   ├── scene.rs            # render_frame(), render_frame_with(), cobweb/bifurcation
 │   │   └── export.rs           # Rayon parallel & incremental PPM exporters
 │   └── gui/                    # Layer 4: Interactive egui/eframe GUI (`gui` feature)
 │       ├── mod.rs              # ChaosApp & launch()
-│       ├── state.rs            # AppState, presets, playback, background export
-│       ├── controls.rs         # Left control panel widgets
-│       └── viewport.rs         # Texture cache & bottom status bar
+│       ├── types.rs            # GuiMode, OrbitCanvasView, FpsOption, Preset
+│       ├── state.rs            # AppState, playback timing, parameter helpers
+│       ├── exporter.rs         # ExportRunner & background ExportStatus
+│       ├── controls.rs         # Orbit range slider widget
+│       ├── settings.rs         # Floating Settings window
+│       ├── geometry.rs         # Pure hit-testing, cursor mapping, resize math
+│       ├── overlays.rs         # Guide lines, outlines, canvas positioning, drag handle
+│       ├── pip.rs              # Movable & resizable PiP thumbnail widget
+│       ├── canvas_views.rs     # Cobweb, Bifurcation, and Growth canvas handlers
+│       ├── viewport.rs         # Texture cache & CanvasViewport orchestration
+│       ├── status_bar.rs       # Bottom status bar readout
+│       └── tests.rs            # Headless egui interaction tests
 ├── .devcontainer/              # Rust + GUI libs + FFmpeg DevContainer
 │   ├── devcontainer.json
 │   └── Dockerfile
