@@ -622,6 +622,12 @@ pub fn show_status_bar(ui: &mut Ui, state: &AppState) {
         ui.separator();
         ui.label(format!("frame {}/{}", state.frame, max_f));
         ui.separator();
+        ui.label(format!(
+            "Orbit steps: {}..{}",
+            state.params.skip_transient,
+            state.params.skip_transient + state.params.iterations
+        ));
+        ui.separator();
         ui.label(format!("{} fps", state.fps));
         ui.separator();
         ui.label(format!("orbit tail: [{tail}]"));
