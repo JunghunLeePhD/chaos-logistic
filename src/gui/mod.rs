@@ -251,8 +251,8 @@ mod tests {
         let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
         assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Cobweb);
 
-        // Click on the bottom-right PiP thumbnail inside the centered square main canvas.
-        let pip_pos = egui::pos2(650.0, 490.0);
+        // Click on the bottom-right PiP thumbnail in the viewport.
+        let pip_pos = egui::pos2(810.0, 490.0);
         input.events = vec![
             egui::Event::PointerMoved(pip_pos),
             egui::Event::PointerButton {
@@ -349,7 +349,7 @@ mod tests {
         let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
         assert_eq!(app.state.orbit_canvas_view, OrbitCanvasView::Cobweb);
 
-        let pip_pos = egui::pos2(650.0, 490.0);
+        let pip_pos = egui::pos2(810.0, 490.0);
         input.events = vec![
             egui::Event::PointerMoved(pip_pos),
             egui::Event::PointerButton {
@@ -391,8 +391,8 @@ mod tests {
         let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
         assert_eq!(app.state.pip_pos_norm, [1.0, 1.0]);
 
-        let start = egui::pos2(650.0, 490.0);
-        let moved = egui::pos2(550.0, 390.0);
+        let start = egui::pos2(810.0, 490.0);
+        let moved = egui::pos2(80.0, 300.0);
         input.events = vec![
             egui::Event::PointerMoved(start),
             egui::Event::PointerButton {
@@ -440,9 +440,9 @@ mod tests {
         let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
         let initial_scale = app.state.pip_scale_frac;
 
-        // Top-left edge of the bottom-right PiP (~584, 423) dragged outward to (540, 380).
-        let edge_start = egui::pos2(586.0, 425.0);
-        let edge_end = egui::pos2(540.0, 380.0);
+        // Top-left edge of the bottom-right PiP (~745, 423) dragged outward to (700, 380).
+        let edge_start = egui::pos2(747.0, 425.0);
+        let edge_end = egui::pos2(700.0, 380.0);
         input.events = vec![
             egui::Event::PointerMoved(edge_start),
             egui::Event::PointerButton {

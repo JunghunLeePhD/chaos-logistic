@@ -389,7 +389,7 @@ impl CanvasViewport {
                     });
                     if state.show_pip_canvas {
                         if let Some(bif_tex) = &self.bifurcation_texture {
-                            show_pip_canvas(ui, bif_tex, main_rect, state);
+                            show_pip_canvas(ui, bif_tex, main_rect, ui.max_rect(), state);
                         }
                     }
                 }
@@ -405,7 +405,7 @@ impl CanvasViewport {
                                 show_bifurcation_canvas(ui, bif_tex, draw_size, state)
                             });
                             if state.show_pip_canvas {
-                                show_pip_canvas(ui, primary_tex, main_rect, state);
+                                show_pip_canvas(ui, primary_tex, main_rect, ui.max_rect(), state);
                             }
                         }
                     }
@@ -711,6 +711,7 @@ fn show_pip_canvas(
     ui: &mut Ui,
     pip_tex: &TextureHandle,
     main_rect: egui::Rect,
+    bounds_rect: egui::Rect,
     state: &mut AppState,
 ) {
     let pip_tex_size = pip_tex.size_vec2();
@@ -728,10 +729,10 @@ fn show_pip_canvas(
         .max(0.01);
     let pip_size = pip_tex_size * scale;
     let margin = 12.0_f32;
-    let min_x = main_rect.left() + margin;
-    let max_x = (main_rect.right() - pip_size.x - margin).max(min_x);
-    let min_y = main_rect.top() + margin;
-    let max_y = (main_rect.bottom() - pip_size.y - margin).max(min_y);
+    let min_x = bounds_rect.left() + margin;
+    let max_x = (bounds_rect.right() - pip_size.x - margin).max(min_x);
+    let min_y = bounds_rect.top() + margin;
+    let max_y = (bounds_rect.bottom() - pip_size.y - margin).max(min_y);
     let travel_x = max_x - min_x;
     let travel_y = max_y - min_y;
 
