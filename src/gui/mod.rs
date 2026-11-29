@@ -3,8 +3,11 @@
 pub mod controls;
 pub mod exporter;
 pub mod geometry;
+pub mod overlays;
+pub mod pip;
 pub mod settings;
 pub mod state;
+pub mod status_bar;
 pub mod types;
 pub mod viewport;
 
