@@ -54,6 +54,10 @@ fn handle_canvas_interaction(
     state: &mut AppState,
     allow_initial_point_drag: bool,
 ) {
+    if resp.secondary_clicked() {
+        state.settings_open = !state.settings_open;
+    }
+
     let drag_id = resp.id.with("canvas_drag_state");
 
     if resp.drag_started() {
@@ -349,6 +353,15 @@ impl CanvasViewport {
 
     /// Draws the cached texture(s) centered inside `ui`, preserving aspect ratio.
     pub fn show_canvas(&self, ui: &mut Ui, state: &mut AppState) {
+        let bg_resp = ui.interact(
+            ui.max_rect(),
+            ui.id().with("viewport_bg"),
+            egui::Sense::click(),
+        );
+        if bg_resp.secondary_clicked() {
+            state.settings_open = !state.settings_open;
+        }
+
         let Some(primary_tex) = &self.primary_texture else {
             return;
         };
@@ -534,6 +547,10 @@ impl CanvasViewport {
                                         state.set_r_from_cursor(r);
                                     }
                                 }
+                            }
+
+                            if bif_resp.secondary_clicked() {
+                                state.settings_open = !state.settings_open;
                             }
 
                             if bif_resp.drag_stopped() {

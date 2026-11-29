@@ -5,7 +5,6 @@ pub mod settings;
 pub mod state;
 pub mod viewport;
 
-use controls::show_controls;
 use eframe::egui;
 use settings::show_settings_window;
 use state::AppState;
@@ -24,12 +23,6 @@ impl ChaosApp {
     pub fn render_ui(&mut self, ctx: &egui::Context) {
         self.state.advance_playback(Instant::now());
         self.viewport.ensure_updated(ctx, &mut self.state);
-
-        egui::TopBottomPanel::top("controls_panel").show(ctx, |ui| {
-            egui::ScrollArea::horizontal().show(ui, |ui| {
-                show_controls(ui, &mut self.state);
-            });
-        });
 
         egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
             show_status_bar(ui, &self.state);
@@ -196,6 +189,46 @@ mod tests {
         }];
         let _ = ctx.run(input, |ctx| app.render_ui(ctx));
         assert!(app.state.playing);
+    }
+
+    #[test]
+    fn canvas_right_click_toggles_settings_in_egui() {
+        let ctx = egui::Context::default();
+        let mut app = ChaosApp::default();
+        app.state.params.width = 200;
+        app.state.params.height = 200;
+        app.state.params.iterations = 10;
+
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+        assert!(!app.state.settings_open);
+
+        let click_pos = egui::pos2(160.0, 320.0);
+        input.events = vec![
+            egui::Event::PointerMoved(click_pos),
+            egui::Event::PointerButton {
+                pos: click_pos,
+                button: egui::PointerButton::Secondary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        let _ = ctx.run(input.clone(), |ctx| app.render_ui(ctx));
+
+        input.events = vec![egui::Event::PointerButton {
+            pos: click_pos,
+            button: egui::PointerButton::Secondary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }];
+        let _ = ctx.run(input, |ctx| app.render_ui(ctx));
+        assert!(app.state.settings_open);
     }
 
     #[test]

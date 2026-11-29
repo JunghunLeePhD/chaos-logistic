@@ -1,56 +1,6 @@
-//! Horizontal top control panel widgets for the interactive GUI.
+//! Orbit range slider widget for the interactive GUI.
 
-use super::state::AppState;
 use egui::Ui;
-
-/// Renders the horizontal top control panel.
-pub fn show_controls(ui: &mut Ui, state: &mut AppState) {
-    ui.horizontal(|ui| {
-        let settings_resp = icon_button(
-            ui,
-            egui::vec2(24.0, 24.0),
-            "Settings",
-            |painter, rect, color| {
-                let center = rect.center();
-                let outer_r = 6.0_f32;
-                let inner_r = 2.4_f32;
-                for i in 0..8 {
-                    let angle = (i as f32) * std::f32::consts::FRAC_PI_4;
-                    let dir = egui::vec2(angle.cos(), angle.sin());
-                    painter.line_segment(
-                        [center + dir * 4.2, center + dir * (outer_r + 1.2)],
-                        egui::Stroke::new(1.8_f32, color),
-                    );
-                }
-                painter.circle_stroke(center, 4.4, egui::Stroke::new(1.6_f32, color));
-                painter.circle_filled(center, inner_r * 0.5, color);
-            },
-        );
-        if settings_resp.clicked() {
-            state.settings_open = !state.settings_open;
-        }
-    });
-}
-
-fn icon_button(
-    ui: &mut Ui,
-    size: egui::Vec2,
-    tooltip: &str,
-    draw: impl FnOnce(&egui::Painter, egui::Rect, egui::Color32),
-) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    if ui.is_rect_visible(rect) {
-        let visuals = ui.style().interact(&response);
-        ui.painter().rect(
-            rect,
-            visuals.rounding,
-            visuals.bg_fill,
-            visuals.bg_stroke,
-        );
-        draw(ui.painter(), rect, visuals.text_color());
-    }
-    response.on_hover_text(tooltip)
-}
 
 pub const MAX_ORBIT_STEPS: usize = 1000;
 
