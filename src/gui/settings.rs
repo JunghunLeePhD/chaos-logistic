@@ -163,7 +163,6 @@ fn show_palette_section(ui: &mut Ui, state: &mut AppState) {
             if changed {
                 state.dirty = true;
             }
-            ui.checkbox(&mut state.show_pip_canvas, "Show small canvas");
         });
 }
 

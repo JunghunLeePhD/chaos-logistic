@@ -1,135 +1,13 @@
-//! Pure GUI state, presets, playback timing, and background export orchestration.
+//! Pure GUI state, playback timing, and parameter helpers.
 
-use crate::animation::{
-    export_combined_orbit_trace, export_mode_sequence, ffmpeg_command, Mode, ProgressFn,
-    SceneParams,
-};
-use crate::cli::{run_all_batches, BatchConfig};
+pub use super::exporter::{ExportRunner, ExportStatus};
+pub use super::types::{FpsOption, GuiMode, OrbitCanvasView, Preset, PRESETS};
+use crate::animation::{Mode, SceneParams};
+use crate::cli::BatchConfig;
 use crate::math::{make_logistic_map, orbit};
 use crate::render::{Canvas, Palette};
-use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::Instant;
-
-/// Visualization modes exposed in the interactive GUI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuiMode {
-    OrbitTrace,
-    BifurcationGrowth,
-}
-
-/// Active single-canvas view shown in [`GuiMode::OrbitTrace`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum OrbitCanvasView {
-    #[default]
-    Cobweb,
-    Bifurcation,
-}
-
-impl GuiMode {
-    pub const ALL: [Self; 2] = [Self::OrbitTrace, Self::BifurcationGrowth];
-
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::OrbitTrace => "Orbit Trace and Bifurcation Diagram",
-            Self::BifurcationGrowth => "Bifurcation Diagram & Growth",
-        }
-    }
-
-    #[must_use]
-    pub const fn default_folder(self) -> &'static str {
-        match self {
-            Self::OrbitTrace => "frames_orbit_trace",
-            Self::BifurcationGrowth => Mode::BifurcationGrowth.default_folder(),
-        }
-    }
-
-    #[must_use]
-    pub const fn default_mp4(self) -> &'static str {
-        match self {
-            Self::OrbitTrace => "orbit_trace.mp4",
-            Self::BifurcationGrowth => Mode::BifurcationGrowth.default_mp4(),
-        }
-    }
-
-    #[must_use]
-    pub const fn default_fps(self) -> u32 {
-        match self {
-            Self::OrbitTrace => 10,
-            Self::BifurcationGrowth => Mode::BifurcationGrowth.default_fps(),
-        }
-    }
-}
-
-/// Discrete playback frame-rate presets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FpsOption {
-    Fps30,
-    Fps60,
-    Fps120,
-}
-
-impl FpsOption {
-    pub const ALL: [Self; 3] = [Self::Fps30, Self::Fps60, Self::Fps120];
-
-    #[must_use]
-    pub const fn as_u32(self) -> u32 {
-        match self {
-            Self::Fps30 => 30,
-            Self::Fps60 => 60,
-            Self::Fps120 => 120,
-        }
-    }
-
-    #[must_use]
-    pub const fn as_f64(self) -> f64 {
-        self.as_u32() as f64
-    }
-
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Fps30 => "30",
-            Self::Fps60 => "60",
-            Self::Fps120 => "120",
-        }
-    }
-}
-
-/// Named dynamical regime preset.
-#[derive(Debug, Clone, Copy)]
-pub struct Preset {
-    pub name: &'static str,
-    pub r: f64,
-    pub x0: f64,
-}
-
-pub const PRESETS: [Preset; 5] = [
-    Preset { name: "Fixed Point (r=2.5)", r: 2.5, x0: 0.2 },
-    Preset { name: "Period-2 (r=3.2)", r: 3.2, x0: 0.5 },
-    Preset { name: "Period-4 (r=3.5)", r: 3.5, x0: 0.5 },
-    Preset { name: "Period-3 Window (r=3.83)", r: 3.83, x0: 0.5 },
-    Preset { name: "Chaotic (r=3.9)", r: 3.9, x0: 0.5 },
-];
-
-/// Background PPM export status.
-#[derive(Debug, Clone)]
-pub enum ExportStatus {
-    Idle,
-    Running {
-        label: String,
-        done: usize,
-        total: usize,
-    },
-    Done {
-        message: String,
-        ffmpeg: String,
-    },
-    Failed(String),
-}
 
 /// Complete state of the interactive Chaos Logistic GUI.
 pub struct AppState {
@@ -153,7 +31,7 @@ pub struct AppState {
     pub pip_scale_frac: f32,
     pub main_canvas_scale: [f32; 2],
     pub main_canvas_pos_norm: [f32; 2],
-    pub export_status: Arc<Mutex<ExportStatus>>,
+    pub exporter: ExportRunner,
 }
 
 impl Default for AppState {
@@ -182,7 +60,7 @@ impl Default for AppState {
             pip_scale_frac: 0.24,
             main_canvas_scale: [1.0, 1.0],
             main_canvas_pos_norm: [0.5, 0.5],
-            export_status: Arc::new(Mutex::new(ExportStatus::Idle)),
+            exporter: ExportRunner::default(),
         }
     }
 }
@@ -396,97 +274,34 @@ impl AppState {
     /// Returns a snapshot of the background export status.
     #[must_use]
     pub fn export_status_snapshot(&self) -> ExportStatus {
-        self.export_status
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or(ExportStatus::Idle)
+        self.exporter.snapshot()
     }
 
     /// Returns true if an export job is currently running.
     #[must_use]
     pub fn is_exporting(&self) -> bool {
-        matches!(self.export_status_snapshot(), ExportStatus::Running { .. })
+        self.exporter.is_running()
     }
 
     /// Saves the currently displayed canvas as a single PPM snapshot.
     pub fn save_snapshot_ppm(&self, canvas: &Canvas) {
-        let dir = PathBuf::from(&self.output_dir);
-        let path = dir.join(format!("snapshot_{}.ppm", self.mode.default_folder()));
-        let result = fs::create_dir_all(&dir).and_then(|()| canvas.save_ppm(&path));
-        if let Ok(mut guard) = self.export_status.lock() {
-            *guard = match result {
-                Ok(()) => ExportStatus::Done {
-                    message: format!("Saved {}", path.display()),
-                    ffmpeg: String::new(),
-                },
-                Err(e) => ExportStatus::Failed(format!("Snapshot failed: {e}")),
-            };
-        }
+        self.exporter
+            .save_snapshot_ppm(&self.output_dir, self.mode, canvas);
     }
 
     /// Spawns a background thread exporting all frames for the active mode.
     pub fn start_export_current_sequence(&self) {
-        if self.is_exporting() {
-            return;
-        }
-        let mode = self.mode;
-        let params = self.params.clone();
-        let palette = self.palette;
-        let base_dir = PathBuf::from(&self.output_dir);
-        let folder = base_dir.join(mode.default_folder());
-        let mp4 = base_dir.join(mode.default_mp4());
-        let cmd = ffmpeg_command(&folder, mode.default_fps(), &mp4);
-        let status = Arc::clone(&self.export_status);
-
-        if let Ok(mut guard) = status.lock() {
-            *guard = ExportStatus::Running {
-                label: mode.label().to_string(),
-                done: 0,
-                total: self.max_frame() + 1,
-            };
-        }
-
-        thread::spawn(move || {
-            let status_cb = Arc::clone(&status);
-            let label = mode.label().to_string();
-            let progress: ProgressFn = Arc::new(move |done, total| {
-                if let Ok(mut guard) = status_cb.lock() {
-                    *guard = ExportStatus::Running {
-                        label: label.clone(),
-                        done,
-                        total,
-                    };
-                }
-            });
-            let res = match mode {
-                GuiMode::OrbitTrace => {
-                    export_combined_orbit_trace(&params, &palette, &folder, Some(progress))
-                }
-                GuiMode::BifurcationGrowth => export_mode_sequence(
-                    Mode::BifurcationGrowth,
-                    &params,
-                    &palette,
-                    &folder,
-                    Some(progress),
-                ),
-            };
-            if let Ok(mut guard) = status.lock() {
-                *guard = match res {
-                    Ok(()) => ExportStatus::Done {
-                        message: format!("Exported {} to {}", mode.label(), folder.display()),
-                        ffmpeg: cmd,
-                    },
-                    Err(e) => ExportStatus::Failed(format!("Export failed: {e}")),
-                };
-            }
-        });
+        self.exporter.start_sequence(
+            &self.output_dir,
+            self.mode,
+            self.params.clone(),
+            self.palette,
+            self.max_frame() + 1,
+        );
     }
 
     /// Spawns a background thread exporting all 7 standard sequences.
     pub fn start_export_all_sequences(&self) {
-        if self.is_exporting() {
-            return;
-        }
         let config = BatchConfig {
             output_dir: PathBuf::from(&self.output_dir),
             trace_iterations: 100,
@@ -496,39 +311,7 @@ impl AppState {
             height: self.params.height,
             strip_height: self.params.strip_height,
         };
-        let palette = self.palette;
-        let status = Arc::clone(&self.export_status);
-
-        if let Ok(mut guard) = status.lock() {
-            *guard = ExportStatus::Running {
-                label: String::from("All 7 sequences"),
-                done: 0,
-                total: 700,
-            };
-        }
-
-        thread::spawn(move || {
-            let status_cb = Arc::clone(&status);
-            let progress: ProgressFn = Arc::new(move |done, total| {
-                if let Ok(mut guard) = status_cb.lock() {
-                    *guard = ExportStatus::Running {
-                        label: String::from("All 7 sequences"),
-                        done,
-                        total,
-                    };
-                }
-            });
-            let res = run_all_batches(&config, &palette, Some(progress));
-            if let Ok(mut guard) = status.lock() {
-                *guard = match res {
-                    Ok(cmds) => ExportStatus::Done {
-                        message: format!("Exported all 7 sequences to {}", config.output_dir.display()),
-                        ffmpeg: cmds.join("\n"),
-                    },
-                    Err(e) => ExportStatus::Failed(format!("Batch export failed: {e}")),
-                };
-            }
-        });
+        self.exporter.start_all_sequences(config, self.palette);
     }
 
     /// Formats the last 3 orbit values for display in the status bar.
